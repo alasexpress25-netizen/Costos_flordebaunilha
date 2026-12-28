@@ -1,0 +1,8 @@
+{
+  "name": "Flor de Baunilha",
+  "description": "Calculadora de precificação para confeitaria artesanal com custos, subreceitas, ficha técnica, histórico de preços e sincronização.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

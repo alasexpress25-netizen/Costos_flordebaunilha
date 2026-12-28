@@ -1,0 +1,417 @@
+import { ChefHat, Copy, FileText, Pencil, Search, Trash2, UtensilsCrossed } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  calculateRecipeBreakdown,
+  formatBRL,
+  formatPercent,
+  formatQty,
+  getLaborRate,
+} from '../lib/calc';
+import type { AppData, Recipe, RecipeCostBreakdown } from '../types';
+
+interface DashboardProps {
+  data: AppData;
+  onEditRecipe: (recipeId: string) => void;
+  onViewSheet: (recipeId: string) => void;
+  onProduceRecipe: (recipe: Recipe) => void;
+  onDuplicateRecipe: (recipeId: string) => void;
+  onDeleteRecipe: (recipeId: string) => void;
+  onNewRecipe: () => void;
+  onGoToIngredients: () => void;
+}
+
+type RecipeFilter = 'all' | 'final' | 'subrecipe';
+
+const OP_LABEL: Record<Recipe['operationalLevel'], string> = {
+  leve: 'Leve',
+  moderada: 'Moderada',
+  intensa: 'Intensa',
+  manual: 'Manual',
+};
+
+export function Dashboard({
+  data,
+  onEditRecipe,
+  onViewSheet,
+  onProduceRecipe,
+  onDuplicateRecipe,
+  onDeleteRecipe,
+  onNewRecipe,
+  onGoToIngredients,
+}: DashboardProps) {
+  const [filter, setFilter] = useState<RecipeFilter>('all');
+  const [search, setSearch] = useState('');
+
+  const breakdownMap = useMemo(() => {
+    const map = new Map<string, RecipeCostBreakdown>();
+    for (const r of data.recipes) {
+      map.set(r.id, calculateRecipeBreakdown(r, data.ingredients, data.recipes, data.settings));
+    }
+    return map;
+  }, [data]);
+
+  const filteredRecipes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return data.recipes.filter((r) => {
+      if (filter === 'final' && r.isSubrecipe) return false;
+      if (filter === 'subrecipe' && !r.isSubrecipe) return false;
+      if (q && !r.name.toLowerCase().includes(q) && !r.category.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [data.recipes, filter, search]);
+
+  const stats = useMemo(() => {
+    const finalRecipes = data.recipes.filter((r) => !r.isSubrecipe);
+    const subrecipes = data.recipes.filter((r) => r.isSubrecipe);
+    const retailMargins = finalRecipes
+      .map((r) => breakdownMap.get(r.id)?.retail?.netMarginOnPricePercent)
+      .filter((v): v is number => typeof v === 'number');
+    const avgNetMargin =
+      retailMargins.length > 0
+        ? retailMargins.reduce((a, b) => a + b, 0) / retailMargins.length
+        : 0;
+
+    return {
+      finalCount: finalRecipes.length,
+      subCount: subrecipes.length,
+      ingredientsCount: data.ingredients.length,
+      laborRate: getLaborRate(data.settings),
+      avgNetMargin,
+      hasExamples: data.recipes.some((r) => r.isExample),
+    };
+  }, [data, breakdownMap]);
+
+  return (
+    <div className="space-y-8">
+      {/* Page Heading */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl sm:text-[34px] font-semibold tracking-tight text-[#1F1B18] leading-tight">
+            Painel de Precificação
+          </h1>
+          <p className="mt-1.5 text-sm text-[#6B645C] max-w-2xl">
+            Custos atualizados automaticamente a partir dos ingredientes, embalagens, subreceitas e hora de trabalho.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onGoToIngredients}
+          className="text-sm font-medium text-[#5C2A35] hover:underline underline-offset-4 whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
+        >
+          Atualizar preços de ingredientes →
+        </button>
+      </div>
+
+      {stats.hasExamples && (
+        <div className="px-4 py-3 bg-[#FBF4E7] border border-[#E6D0A7] rounded-md text-xs sm:text-sm text-[#7A5318]">
+          Os dados iniciais (brigadeiro, torta, donut base, fornecedores e preços) são{' '}
+          <strong>exemplos fictícios para testar</strong> o cálculo. Edite ou substitua pelos seus valores reais quando quiser.
+        </div>
+      )}
+
+      {/* KPI Summary Strip (clean single-level container with hairline dividers) */}
+      <section
+        aria-label="Resumo da confeitaria"
+        className="bg-white border border-[#E6E2DB] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 lg:divide-x divide-[#E6E2DB]"
+      >
+        <div className="p-5 sm:p-6">
+          <div className="text-xs font-medium text-[#6B645C]">Receitas finais</div>
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#1F1B18] tabular-nums">
+            {stats.finalCount}
+          </div>
+          <div className="mt-1 text-xs text-[#8C847B]">
+            {stats.subCount} {stats.subCount === 1 ? 'subreceita base' : 'subreceitas base'}
+          </div>
+        </div>
+
+        <div className="p-5 sm:p-6">
+          <div className="text-xs font-medium text-[#6B645C]">Itens cadastrados</div>
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#1F1B18] tabular-nums">
+            {stats.ingredientsCount}
+          </div>
+          <div className="mt-1 text-xs text-[#8C847B]">
+            Ingredientes e embalagens
+          </div>
+        </div>
+
+        <div className="p-5 sm:p-6 border-t lg:border-t-0 border-[#E6E2DB]">
+          <div className="text-xs font-medium text-[#6B645C]">Hora de trabalho</div>
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#1F1B18] tabular-nums">
+            {formatBRL(stats.laborRate)}
+          </div>
+          <div className="mt-1 text-xs text-[#8C847B]">
+            Meta {formatBRL(data.settings.desiredMonthlyIncome)}/mês
+          </div>
+        </div>
+
+        <div className="p-5 sm:p-6 border-t lg:border-t-0 border-[#E6E2DB]">
+          <div className="text-xs font-medium text-[#6B645C]">Margem líquida média</div>
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#1E6F4C] tabular-nums">
+            {formatPercent(stats.avgNetMargin)}
+          </div>
+          <div className="mt-1 text-xs text-[#8C847B]">
+            Sobre preço de varejo atual
+          </div>
+        </div>
+      </section>
+
+      {/* Filter & Search Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div
+          className="inline-flex items-center p-1 bg-[#F3F0EB] rounded-md self-start"
+          role="tablist"
+          aria-label="Filtrar receitas"
+        >
+          {(
+            [
+              { id: 'all', label: `Todas (${data.recipes.length})` },
+              { id: 'final', label: `Finais (${stats.finalCount})` },
+              { id: 'subrecipe', label: `Subreceitas (${stats.subCount})` },
+            ] as { id: RecipeFilter; label: string }[]
+          ).map((tab) => {
+            const active = filter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(tab.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-white text-[#1F1B18] shadow-xs'
+                    : 'text-[#6B645C] hover:text-[#1F1B18]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-[#8C847B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar receita ou categoria..."
+            className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18] placeholder:text-[#8C847B] focus:border-[#5C2A35]"
+          />
+        </div>
+      </div>
+
+      {/* Empty State */}
+      {filteredRecipes.length === 0 ? (
+        <div className="bg-white border border-[#E6E2DB] rounded-lg px-6 py-16 text-center">
+          <UtensilsCrossed className="w-8 h-8 text-[#8C847B] mx-auto" />
+          <h2 className="mt-3 font-display text-xl font-medium text-[#1F1B18]">
+            Nenhuma receita encontrada
+          </h2>
+          <p className="mt-1 text-sm text-[#6B645C]">
+            Ajuste a busca ou cadastre uma nova receita para calcular custos e preços sugeridos.
+          </p>
+          <button
+            type="button"
+            onClick={onNewRecipe}
+            className="mt-5 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] rounded-md transition-colors cursor-pointer"
+          >
+            Criar primeira receita
+          </button>
+        </div>
+      ) : (
+        /* Recipe Cards Grid */
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          {filteredRecipes.map((recipe) => {
+            const b = breakdownMap.get(recipe.id)!;
+            const suggested70 = b.suggestedTiers.find((t) => t.marginPercent === 70) || b.suggestedTiers[1] || b.suggestedTiers[0];
+            const isHealthyRetail = b.retail ? b.retail.netProfit > 0 : null;
+
+            return (
+              <article
+                key={recipe.id}
+                className="group bg-white border border-[#E6E2DB] rounded-lg overflow-hidden flex flex-col transition-colors hover:border-[#C9C1B6]"
+              >
+                {/* Photo with graceful fallback */}
+                <button
+                  type="button"
+                  onClick={() => onEditRecipe(recipe.id)}
+                  className="block w-full aspect-[4/3] bg-[#F3F0EB] overflow-hidden relative text-left cursor-pointer"
+                  aria-label={`Editar ${recipe.name}`}
+                >
+                  {recipe.photoUrl ? (
+                    <img
+                      src={recipe.photoUrl}
+                      alt={recipe.name}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-[#8C847B] gap-2 bg-gradient-to-br from-[#F3F0EB] to-[#E6E2DB]/50">
+                      <UtensilsCrossed className="w-7 h-7 opacity-60" />
+                      <span className="text-xs font-medium">{recipe.category}</span>
+                    </div>
+                  )}
+                </button>
+
+                <div className="p-5 flex-1 flex flex-col">
+                  {/* Quiet unboxed metadata line */}
+                  <div className="text-xs text-[#6B645C] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <span>{recipe.isSubrecipe ? 'Subreceita' : recipe.category}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {formatQty(recipe.yieldQty)} {recipe.yieldUnit}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{recipe.prepTimeMinutes} min</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Op. {OP_LABEL[recipe.operationalLevel]}</span>
+                    {recipe.isExample && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[#9A6B25] font-medium">Exemplo fictício</span>
+                      </>
+                    )}
+                  </div>
+
+                  <h2 className="mt-1.5 font-display text-xl font-semibold text-[#1F1B18] leading-snug">
+                    <button
+                      type="button"
+                      onClick={() => onEditRecipe(recipe.id)}
+                      className="text-left hover:text-[#5C2A35] transition-colors cursor-pointer"
+                    >
+                      {recipe.name}
+                    </button>
+                  </h2>
+
+                  {(b.hasCycle || b.hasIncompatibleUnit) && (
+                    <p className="mt-2 text-xs font-medium text-[#A83232]">
+                      {b.hasCycle ? 'Atenção: ciclo detectado em subreceita.' : 'Atenção: ingrediente com unidade incompatível.'}
+                    </p>
+                  )}
+
+                  {/* Pricing rows separated by hairline dividers */}
+                  <div className="mt-4 pt-4 border-t border-[#E6E2DB] space-y-2.5 text-sm">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[#6B645C]">Custo por {recipe.yieldUnit}</span>
+                      <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
+                        {formatBRL(b.unitCost)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[#6B645C]">Sugerido (70%)</span>
+                      <span className="font-mono font-medium text-[#5C2A35] tabular-nums">
+                        {formatBRL(suggested70.perUnit)}
+                      </span>
+                    </div>
+
+                    {!recipe.isSubrecipe && (
+                      <>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-[#6B645C]">Varejo atual</span>
+                          <span className="font-mono tabular-nums text-[#1F1B18]">
+                            {b.retail ? (
+                              <>
+                                {formatBRL(b.retail.price)}{' '}
+                                <span
+                                  className={`text-xs ml-1 ${
+                                    isHealthyRetail ? 'text-[#1E6F4C]' : 'text-[#A83232]'
+                                  }`}
+                                >
+                                  ({formatPercent(b.retail.netMarginOnPricePercent)} líq.)
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-[#8C847B] font-sans text-xs">Não definido</span>
+                            )}
+                          </span>
+                        </div>
+
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-[#6B645C]">Atacado atual</span>
+                          <span className="font-mono tabular-nums text-[#1F1B18]">
+                            {b.wholesale ? (
+                              <>
+                                {formatBRL(b.wholesale.price)}{' '}
+                                <span
+                                  className={`text-xs ml-1 ${
+                                    b.wholesale.netProfit > 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
+                                  }`}
+                                >
+                                  ({formatPercent(b.wholesale.netMarginOnPricePercent)} líq.)
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-[#8C847B] font-sans text-xs">Não definido</span>
+                            )}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Card Actions */}
+                  <div className="mt-5 pt-4 border-t border-[#E6E2DB] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => onEditRecipe(recipe.id)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C2A35] hover:text-[#471F28] transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Editar</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onViewSheet(recipe.id)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B645C] hover:text-[#1F1B18] transition-colors cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Ficha</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onProduceRecipe(recipe)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E6F4C] hover:text-[#17573B] transition-colors cursor-pointer"
+                      >
+                        <ChefHat className="w-3.5 h-3.5" />
+                        <span>Produzi</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onDuplicateRecipe(recipe.id)}
+                        title="Duplicar receita"
+                        aria-label={`Duplicar ${recipe.name}`}
+                        className="p-1.5 text-[#8C847B] hover:text-[#1F1B18] hover:bg-[#F3F0EB] rounded transition-colors cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteRecipe(recipe.id)}
+                        title="Excluir receita"
+                        aria-label={`Excluir ${recipe.name}`}
+                        className="p-1.5 text-[#8C847B] hover:text-[#A83232] hover:bg-[#FBECEC] rounded transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

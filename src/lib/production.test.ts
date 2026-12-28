@@ -1,0 +1,303 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { calculateRecipeBreakdown } from './calc';
+import {
+  calculateProductionPlan,
+  computePieQtyFromDiameter,
+  computeProductionTime,
+  formatDurationMinutes,
+  getEffectiveProductionShortcuts,
+  isPieOrCakeRecipe,
+  parseShortcutsInput,
+} from './production';
+import type { Ingredient, Recipe, Settings } from '../types';
+
+const baseSettings: Settings = {
+  businessName: 'Flor de Baunilha',
+  desiredMonthlyIncome: 4000,
+  monthlyWorkHours: 160,
+  hourlyLaborRate: 25,
+  laborRates: {
+    simples: 20,
+    comum: 30,
+    especial: 45,
+  },
+  operationalLevels: {
+    leve: 4,
+    moderada: 8,
+    intensa: 14,
+  },
+  defaultMargins: [50, 70, 100],
+  productionShortcuts: [12, 24, 48, 96],
+};
+
+const sampleIngredients: Ingredient[] = [
+  {
+    id: 'farinha',
+    name: 'Farinha de trigo',
+    category: 'ingrediente',
+    packageQty: 1,
+    packageUnit: 'kg',
+    packagePrice: 6.0,
+    supplier: 'Atacadão',
+    lastPurchaseDate: '2026-12-01',
+    priceHistory: [],
+  },
+  {
+    id: 'leite',
+    name: 'Leite integral',
+    category: 'ingrediente',
+    packageQty: 1,
+    packageUnit: 'L',
+    packagePrice: 5.0,
+    supplier: 'Laticínio',
+    lastPurchaseDate: '2026-12-01',
+    priceHistory: [],
+  },
+  {
+    id: 'ovos',
+    name: 'Ovos',
+    category: 'ingrediente',
+    packageQty: 30,
+    packageUnit: 'un',
+    packagePrice: 24.0,
+    supplier: 'Granja',
+    lastPurchaseDate: '2026-12-01',
+    priceHistory: [],
+  },
+  {
+    id: 'caixa-12',
+    name: 'Caixa 12 un',
+    category: 'embalagem',
+    packageQty: 10,
+    packageUnit: 'un',
+    packagePrice: 50.0,
+    supplier: 'Embalagens',
+    lastPurchaseDate: '2026-12-01',
+    priceHistory: [],
+  },
+];
+
+const donutsBase48: Recipe = {
+  id: 'donuts-48',
+  name: 'Donuts Artesanais',
+  category: 'Doces Finos',
+  isSubrecipe: false,
+  yieldQty: 48,
+  yieldUnit: 'un',
+  prepTimeMinutes: 150,
+  fixedActiveMinutes: 30,
+  activeMinutesPerUnit: 2.5,
+  restMinutes: 120,
+  operationalLevel: 'moderada', // R$ 8/h
+  manualOperationalRate: 8,
+  laborLevel: 'manual',
+  manualLaborRate: 40, // individual labor rate R$ 40/h
+  wastePercent: 0,
+  deliveryCostPerUnit: 0,
+  paymentFeePercent: 0,
+  currentRetailPrice: 10,
+  currentWholesalePrice: 8,
+  photoUrl: '',
+  instructions: '',
+  notes: '',
+  ingredients: [
+    { ingredientId: 'farinha', qty: 1600, unit: 'g' }, // 1.6 kg -> R$ 9.60
+    { ingredientId: 'leite', qty: 800, unit: 'ml' }, // 0.8 L -> R$ 4.00
+    { ingredientId: 'ovos', qty: 8, unit: 'un' }, // R$ 6.40
+  ],
+  subrecipes: [],
+  packaging: [
+    { ingredientId: 'caixa-12', qty: 4, unit: 'un' }, // R$ 20.00
+  ],
+  updatedAt: '2026-12-27T00:00:00.000Z',
+};
+
+test('Donuts base 48: 12 = 25%, 24 = 50%, 48 = 100%, 96 = 200%', () => {
+  const balances = { farinha: 2, leite: 1, ovos: 12, 'caixa-12': 5 };
+
+  const plan12 = calculateProductionPlan(donutsBase48, 12, sampleIngredients, [donutsBase48], baseSettings, balances);
+  assert.equal(plan12.factor, 0.25);
+  assert.equal(plan12.factorPercent, 25);
+  assert.equal(plan12.ingredientLines[0].scaledQty, 400); // 1600 * 0.25 = 400g
+  assert.equal(plan12.ingredientLines[1].scaledQty, 200); // 800 * 0.25 = 200ml
+  assert.equal(plan12.ingredientLines[2].scaledQty, 2); // 8 * 0.25 = 2 ovos
+  assert.equal(plan12.packagingLines[0].scaledQty, 1); // 4 * 0.25 = 1 caixa
+
+  const plan24 = calculateProductionPlan(donutsBase48, 24, sampleIngredients, [donutsBase48], baseSettings, balances);
+  assert.equal(plan24.factor, 0.5);
+  assert.equal(plan24.factorPercent, 50);
+  assert.equal(plan24.ingredientLines[0].scaledQty, 800);
+  assert.equal(plan24.ingredientLines[1].scaledQty, 400);
+  assert.equal(plan24.ingredientLines[2].scaledQty, 4);
+  assert.equal(plan24.packagingLines[0].scaledQty, 2);
+
+  const plan96 = calculateProductionPlan(donutsBase48, 96, sampleIngredients, [donutsBase48], baseSettings, balances);
+  assert.equal(plan96.factor, 2);
+  assert.equal(plan96.factorPercent, 200);
+  assert.equal(plan96.ingredientLines[0].scaledQty, 3200);
+  assert.equal(plan96.ingredientLines[1].scaledQty, 1600);
+  assert.equal(plan96.ingredientLines[2].scaledQty, 16);
+  assert.equal(plan96.packagingLines[0].scaledQty, 8);
+});
+
+test('Donuts production time: 30 min fixed + 2.5 min/unit + 120 min rest (excluded from labor)', () => {
+  const t12 = computeProductionTime(donutsBase48, 12);
+  assert.equal(t12.usesStructuredTime, true);
+  assert.equal(t12.activeMinutes, 60); // 30 + 2.5 * 12
+  assert.equal(t12.restMinutes, 120);
+  assert.equal(t12.totalElapsedMinutes, 180);
+
+  const t24 = computeProductionTime(donutsBase48, 24);
+  assert.equal(t24.activeMinutes, 90); // 30 + 2.5 * 24
+  assert.equal(t24.restMinutes, 120);
+
+  const t48 = computeProductionTime(donutsBase48, 48);
+  assert.equal(t48.activeMinutes, 150); // 30 + 2.5 * 48
+  assert.equal(t48.restMinutes, 120);
+
+  const t96 = computeProductionTime(donutsBase48, 96);
+  assert.equal(t96.activeMinutes, 270); // 30 + 2.5 * 96
+  assert.equal(t96.restMinutes, 120);
+
+  // Verify rest time is NOT billed as labor or operational cost
+  const plan12 = calculateProductionPlan(donutsBase48, 12, sampleIngredients, [donutsBase48], baseSettings, {});
+  assert.equal(plan12.costs.laborRatePerHour, 40);
+  assert.equal(plan12.costs.laborCost, 40); // 60 min (1h) * R$ 40/h — NOT 180 min!
+  assert.equal(plan12.costs.operationalCost, 8); // 60 min (1h) * R$ 8/h
+  // Ingredients (20 * 0.25 = 5) + Packaging (20 * 0.25 = 5) + Op (8) + Labor (40) = 58
+  assert.equal(plan12.costs.totalCost, 58);
+  assert.equal(Number(plan12.costs.unitCost.toFixed(4)), Number((58 / 12).toFixed(4)));
+});
+
+test('Stock shortage comparison converts units (kg/g, L/ml) and flags shortages accurately', () => {
+  // Available: 1 kg farinha (1000g), 0.3 L leite (300ml), 10 ovos, 1 caixa
+  const balances = { farinha: 1, leite: 0.3, ovos: 10, 'caixa-12': 1 };
+
+  // For 24 donuts we need: 800g farinha (ok), 400ml leite (short 100ml), 4 ovos (ok), 2 caixas (short 1)
+  const plan = calculateProductionPlan(donutsBase48, 24, sampleIngredients, [donutsBase48], baseSettings, balances);
+
+  const farinha = plan.ingredientLines.find((l) => l.ingredientId === 'farinha')!;
+  assert.equal(farinha.isShortage, false);
+  assert.equal(farinha.stockAvailableInRecipeUnit, 1000);
+  assert.equal(farinha.remainingInRecipeUnit, 200);
+
+  const leite = plan.ingredientLines.find((l) => l.ingredientId === 'leite')!;
+  assert.equal(leite.isShortage, true);
+  assert.equal(leite.stockAvailableInRecipeUnit, 300);
+  assert.equal(leite.missingQtyInRecipeUnit, 100);
+  assert.equal(leite.missingQtyInCatalogUnit, 0.1);
+
+  const caixa = plan.packagingLines.find((l) => l.ingredientId === 'caixa-12')!;
+  assert.equal(caixa.isShortage, true);
+  assert.equal(caixa.missingQtyInRecipeUnit, 1);
+
+  assert.equal(plan.shortageCount, 2);
+});
+
+test('Legacy recipe without structured times preserves exact existing pricing calculation', () => {
+  const legacy: Recipe = {
+    ...donutsBase48,
+    id: 'legacy-donut',
+    yieldQty: 12,
+    prepTimeMinutes: 60,
+    fixedActiveMinutes: null,
+    activeMinutesPerUnit: null,
+    restMinutes: null,
+    laborLevel: 'global',
+    manualLaborRate: null,
+  };
+
+  const baseBreakdown = calculateRecipeBreakdown(legacy, sampleIngredients, [legacy], baseSettings);
+  const plan24 = calculateProductionPlan(legacy, 24, sampleIngredients, [legacy], baseSettings, {});
+
+  assert.equal(plan24.time.usesStructuredTime, false);
+  assert.equal(plan24.time.activeMinutes, 120); // 60 * 2
+  assert.equal(plan24.costs.laborRatePerHour, 25); // global rate
+  assert.equal(Number(plan24.costs.totalCost.toFixed(6)), Number((baseBreakdown.totalBatchCost * 2).toFixed(6)));
+  assert.equal(Number(plan24.costs.unitCost.toFixed(6)), Number(baseBreakdown.unitCost.toFixed(6)));
+});
+
+test('Consulting production plan never mutates recipe or stock balances', () => {
+  const recipeSnapshot = JSON.stringify(donutsBase48);
+  const balances = { farinha: 1.5, leite: 1, ovos: 12, 'caixa-12': 4 };
+  const balancesSnapshot = JSON.stringify(balances);
+
+  calculateProductionPlan(donutsBase48, 12, sampleIngredients, [donutsBase48], baseSettings, balances);
+  calculateProductionPlan(donutsBase48, 96, sampleIngredients, [donutsBase48], baseSettings, balances);
+
+  assert.equal(JSON.stringify(donutsBase48), recipeSnapshot);
+  assert.equal(JSON.stringify(balances), balancesSnapshot);
+});
+
+test('Subrecipes scale properly and expand into consolidated stock deduction lines', () => {
+  const subCreme: Recipe = {
+    id: 'sub-creme',
+    name: 'Creme Base',
+    category: 'Recheios e Coberturas',
+    isSubrecipe: true,
+    yieldQty: 1,
+    yieldUnit: 'receita',
+    prepTimeMinutes: 20,
+    operationalLevel: 'leve',
+    manualOperationalRate: 4,
+    wastePercent: 0,
+    deliveryCostPerUnit: 0,
+    paymentFeePercent: 0,
+    currentRetailPrice: 0,
+    currentWholesalePrice: 0,
+    photoUrl: '',
+    instructions: '',
+    notes: '',
+    ingredients: [
+      { ingredientId: 'leite', qty: 500, unit: 'ml' },
+    ],
+    subrecipes: [],
+    packaging: [],
+    updatedAt: '2026-12-27T00:00:00.000Z',
+  };
+
+  const torta: Recipe = {
+    ...donutsBase48,
+    id: 'torta-10',
+    name: 'Torta de Creme',
+    category: 'Bolos e Tortas',
+    yieldQty: 10,
+    yieldUnit: 'fatia',
+    fixedActiveMinutes: null,
+    activeMinutesPerUnit: null,
+    restMinutes: 240,
+    ingredients: [{ ingredientId: 'leite', qty: 100, unit: 'ml' }],
+    subrecipes: [{ recipeId: 'sub-creme', qty: 1 }],
+    packaging: [],
+  };
+
+  // Produce 20 slices (2x torta) -> needs 2x sub-creme (1000ml leite) + 200ml direct leite = 1.2L leite
+  const plan = calculateProductionPlan(torta, 20, sampleIngredients, [subCreme, torta], baseSettings, { leite: 1 });
+  assert.equal(plan.factor, 2);
+  assert.equal(plan.subrecipeLines[0].scaledQty, 2);
+  const leiteDed = plan.deductionLines.find((d) => d.itemId === 'leite')!;
+  assert.equal(leiteDed.deductionQty, 1.2);
+  assert.equal(leiteDed.willGoNegative, true);
+  assert.equal(leiteDed.fromSubrecipes.includes('Creme Base'), true);
+});
+
+test('Pie/cake detection, diameter scaling, shortcuts, and duration formatting', () => {
+  assert.equal(isPieOrCakeRecipe({ category: 'Bolos e Tortas', yieldUnit: 'fatia', name: 'Torta' }), true);
+  assert.equal(isPieOrCakeRecipe({ category: 'Doces Finos', yieldUnit: 'un', name: 'Donuts' }), false);
+
+  // 20cm -> 30cm increases area by (30/20)^2 = 2.25x -> 10 * 2.25 = 22.5 slices
+  assert.equal(computePieQtyFromDiameter(10, 20, 30), 22.5);
+  assert.equal(computePieQtyFromDiameter(10, 20, 15), 5.63);
+
+  assert.deepEqual(parseShortcutsInput('96, 12, 24 48, 24'), [12, 24, 48, 96]);
+  assert.deepEqual(
+    getEffectiveProductionShortcuts({ category: 'Bolos e Tortas', yieldUnit: 'fatia', name: 'Torta' }, {}),
+    [6, 10, 12, 16, 24]
+  );
+
+  assert.equal(formatDurationMinutes(60), '60 min');
+  assert.equal(formatDurationMinutes(90), '1h 30min');
+  assert.equal(formatDurationMinutes(120), '2h');
+  assert.equal(formatDurationMinutes(150), '2h 30min');
+});
