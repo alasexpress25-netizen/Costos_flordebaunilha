@@ -90,6 +90,25 @@ export interface ProductionCostSummary {
   baseUnitCost: number;
 }
 
+export type ProductionSaleChannel = 'varejo' | 'atacado' | 'sugerido70';
+
+export interface ProductionFinancialSummary {
+  channel: ProductionSaleChannel;
+  channelLabel: string;
+  hasSalePrice: boolean;
+  unitSalePrice: number;
+  directCostWithoutLabor: number;
+  laborCost: number;
+  totalCostWithLabor: number;
+  totalSale: number;
+  deliveryCostTotal: number;
+  paymentFeeTotal: number;
+  netProfit: number;
+  totalGainWithLabor: number;
+  netMarginPercent: number;
+  totalGainMarginPercent: number;
+}
+
 export interface ProductionPlan {
   recipe: Recipe;
   baseYieldQty: number;
@@ -98,6 +117,7 @@ export interface ProductionPlan {
   factorPercent: number;
   time: ProductionTimeBreakdown;
   costs: ProductionCostSummary;
+  financials: ProductionFinancialSummary;
   baseBreakdown: RecipeCostBreakdown;
   ingredientLines: ScaledProductionItemLine[];
   subrecipeLines: ScaledSubrecipeLine[];
@@ -310,6 +330,268 @@ export function getLaborLevelLabel(level: LaborLevelKey | undefined): string {
 }
 
 /**
+ * Selects the best default sale channel for a recipe: Varejo if set, else Atacado, else Sugerido 70%.
+ */
+export function getDefaultSaleChannel(
+  recipe: Pick<Recipe, 'currentRetailPrice' | 'currentWholesalePrice'>
+): ProductionSaleChannel {
+  if (Number.isFinite(recipe.currentRetailPrice) && recipe.currentRetailPrice > 0) {
+    return 'varejo';
+  }
+  if (Number.isFinite(recipe.currentWholesalePrice) && recipe.currentWholesalePrice > 0) {
+    return 'atacado';
+  }
+  return 'sugerido70';
+}
+
+/**
+ * Computes clear production financials separating:
+ * - directCostWithoutLabor: money leaving the business (ingredients + subrecipes + waste + packaging + operational)
+ * - laborCost: your active work paid at the recipe's individual labor rate
+ * - totalCostWithLabor: total pricing cost (direct + labor)
+ * - totalSale: revenue at the selected channel
+ * - netProfit: profit above ALL costs (already paying your labor)
+ * - totalGainWithLabor: netProfit + laborCost (everything that comes back to you if you produced it)
+ */
+export function computeProductionFinancials(
+  recipe: Pick<
+    Recipe,
+    'currentRetailPrice' | 'currentWholesalePrice' | 'deliveryCostPerUnit' | 'paymentFeePercent'
+  >,
+  desiredQty: number,
+  costs: ProductionCostSummary,
+  baseBreakdown: Pick<RecipeCostBreakdown, 'suggestedTiers'>,
+  requestedChannel?: ProductionSaleChannel
+): ProductionFinancialSummary {
+  const safeDesiredQty = Number.isFinite(desiredQty) && desiredQty > 0 ? desiredQty : 0;
+  const channel = requestedChannel ?? getDefaultSaleChannel(recipe);
+
+  let channelLabel = 'Varejo';
+  let unitSalePrice = 0;
+
+  if (channel === 'varejo') {
+    channelLabel = 'Varejo';
+    unitSalePrice =
+      Number.isFinite(recipe.currentRetailPrice) && recipe.currentRetailPrice > 0
+        ? recipe.currentRetailPrice
+        : 0;
+  } else if (channel === 'atacado') {
+    channelLabel = 'Atacado';
+    unitSalePrice =
+      Number.isFinite(recipe.currentWholesalePrice) && recipe.currentWholesalePrice > 0
+        ? recipe.currentWholesalePrice
+        : 0;
+  } else {
+    const tier =
+      baseBreakdown.suggestedTiers.find((t) => t.marginPercent === 70) ||
+      baseBreakdown.suggestedTiers[1] ||
+      baseBreakdown.suggestedTiers[0];
+    channelLabel = tier ? `Sug. ${tier.marginPercent}%` : 'Sug. 70%';
+    unitSalePrice = tier && Number.isFinite(tier.perUnit) && tier.perUnit > 0 ? tier.perUnit : 0;
+  }
+
+  const hasSalePrice = unitSalePrice > 0;
+  const directCostWithoutLabor = cleanFloat(
+    costs.ingredientsWithWasteCost + costs.packagingCost + costs.operationalCost,
+    4
+  );
+  const laborCost = cleanFloat(costs.laborCost, 4);
+  const totalCostWithLabor = cleanFloat(costs.totalCost, 4);
+
+  const totalSale = cleanFloat(unitSalePrice * safeDesiredQty, 4);
+  const deliveryCostTotal = cleanFloat(
+    Math.max(0, recipe.deliveryCostPerUnit || 0) * safeDesiredQty,
+    4
+  );
+  const paymentFeeRate = Math.min(99, Math.max(0, recipe.paymentFeePercent || 0)) / 100;
+  const paymentFeeTotal = cleanFloat(totalSale * paymentFeeRate, 4);
+
+  const netProfit = hasSalePrice
+    ? cleanFloat(totalSale - totalCostWithLabor - deliveryCostTotal - paymentFeeTotal, 4)
+    : 0;
+  const totalGainWithLabor = hasSalePrice
+    ? cleanFloat(netProfit + laborCost, 4)
+    : 0;
+
+  const netMarginPercent =
+    hasSalePrice && totalSale > 0 ? cleanFloat((netProfit / totalSale) * 100, 1) : 0;
+  const totalGainMarginPercent =
+    hasSalePrice && totalSale > 0 ? cleanFloat((totalGainWithLabor / totalSale) * 100, 1) : 0;
+
+  return {
+    channel,
+    channelLabel,
+    hasSalePrice,
+    unitSalePrice: cleanFloat(unitSalePrice, 4),
+    directCostWithoutLabor,
+    laborCost,
+    totalCostWithLabor,
+    totalSale,
+    deliveryCostTotal,
+    paymentFeeTotal,
+    netProfit,
+    totalGainWithLabor,
+    netMarginPercent,
+    totalGainMarginPercent,
+  };
+}
+
+/**
+ * Reuses computeProductionFinancials for a recipe's base yield using its existing RecipeCostBreakdown.
+ * Keeps recetario totals 100% consistent with existing pricing math in calc.ts.
+ */
+export function computeRecipeBatchFinancials(
+  recipe: Pick<
+    Recipe,
+    | 'yieldQty'
+    | 'laborLevel'
+    | 'currentRetailPrice'
+    | 'currentWholesalePrice'
+    | 'deliveryCostPerUnit'
+    | 'paymentFeePercent'
+  >,
+  breakdown: RecipeCostBreakdown,
+  requestedChannel?: ProductionSaleChannel
+): ProductionFinancialSummary {
+  const safeYield = recipe.yieldQty > 0 ? recipe.yieldQty : 1;
+  const costs: ProductionCostSummary = {
+    ingredientsRawCost: breakdown.ingredientsRawCost,
+    subrecipesCost: breakdown.subrecipesCost,
+    wasteCost: breakdown.wasteCost,
+    ingredientsWithWasteCost: breakdown.ingredientsWithWasteCost,
+    packagingCost: breakdown.packagingCost,
+    operationalRatePerHour: breakdown.operationalRatePerHour,
+    operationalCost: breakdown.operationalCost,
+    laborRatePerHour: breakdown.laborRatePerHour,
+    laborLevel: recipe.laborLevel ?? 'global',
+    laborCost: breakdown.laborCost,
+    totalCost: breakdown.totalBatchCost,
+    unitCost: breakdown.unitCost,
+    baseBatchCost: breakdown.totalBatchCost,
+    baseUnitCost: breakdown.unitCost,
+  };
+  return computeProductionFinancials(recipe, safeYield, costs, breakdown, requestedChannel);
+}
+
+function formatNoteCurrency(value: number): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return safe.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function parseBRCurrencyToken(raw: string): number | null {
+  const cleaned = raw
+    .trim()
+    .replace(/\s+/g, '')
+    .replace(/R\$/gi, '')
+    .replace(/\./g, '')
+    .replace(',', '.');
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
+export interface ParsedProductionLog {
+  header: string;
+  cost: number | null;
+  sale: number | null;
+  netProfit: number | null;
+  totalGain: number | null;
+  extraNotes: string | null;
+}
+
+/**
+ * Formats a compact, readable production history note with clear cost, sale, net profit, and take-home values.
+ * Stored inside stock_movements.notes so no database migration is required.
+ */
+export function buildProductionLogNote(params: {
+  recipeName: string;
+  desiredQty: number;
+  yieldUnit: string;
+  factor: number;
+  activeMinutes: number;
+  restMinutes: number;
+  totalCost: number;
+  totalSale?: number;
+  netProfit?: number;
+  totalGainWithLabor?: number;
+  hasSalePrice?: boolean;
+  userNotes?: string;
+}): string {
+  const qtyLabel = params.desiredQty.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const factorPct = (params.factor * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const timeLabel = formatDurationMinutes(params.activeMinutes);
+  const restLabel =
+    params.restMinutes > 0 ? ` + ${formatDurationMinutes(params.restMinutes)} descanso` : '';
+
+  const parts: string[] = [
+    `${factorPct}%`,
+    `${timeLabel} ativo${restLabel}`,
+    `Custo ${formatNoteCurrency(params.totalCost)}`,
+  ];
+
+  if (params.hasSalePrice && typeof params.totalSale === 'number') {
+    parts.push(`Venda ${formatNoteCurrency(params.totalSale)}`);
+    if (typeof params.netProfit === 'number') {
+      parts.push(`Lucro líq. ${formatNoteCurrency(params.netProfit)}`);
+    }
+    if (typeof params.totalGainWithLabor === 'number') {
+      parts.push(`No bolso ${formatNoteCurrency(params.totalGainWithLabor)}`);
+    }
+  }
+
+  const baseNote = `Produção: ${params.recipeName} — ${qtyLabel} ${params.yieldUnit} (${parts.join(' · ')})`;
+  const trimmedUser = (params.userNotes ?? '').trim();
+  return trimmedUser ? `${baseNote} · ${trimmedUser}` : baseNote;
+}
+
+/**
+ * Parses financial totals from a production movement note saved by buildProductionLogNote.
+ * Falls back gracefully for older notes that only recorded cost or plain text.
+ */
+export function parseProductionLogNote(rawNotes: string): ParsedProductionLog {
+  const text = (rawNotes ?? '').trim();
+  if (!text) {
+    return { header: '', cost: null, sale: null, netProfit: null, totalGain: null, extraNotes: null };
+  }
+
+  const extract = (labelRegex: RegExp): number | null => {
+    const match = text.match(labelRegex);
+    if (!match || !match[1]) return null;
+    return parseBRCurrencyToken(match[1]);
+  };
+
+  const cost = extract(/Custo\s+(-?\s*R\$\s*[\d.,]+)/i);
+  const sale = extract(/Venda\s+(-?\s*R\$\s*[\d.,]+)/i);
+  const netProfit = extract(/Lucro\s+l[ií]q\.\s+(-?\s*R\$\s*[\d.,]+)/i);
+  const totalGain = extract(/No\s+bolso\s+(-?\s*R\$\s*[\d.,]+)/i);
+
+  const hasFinancialTags = cost !== null || sale !== null || netProfit !== null || totalGain !== null;
+  if (!hasFinancialTags) {
+    return { header: text, cost: null, sale: null, netProfit: null, totalGain: null, extraNotes: null };
+  }
+
+  const closeIdx = text.indexOf(')');
+  const openIdx = text.indexOf('(');
+  const header =
+    openIdx > 0
+      ? text.slice(0, openIdx).trim()
+      : text;
+
+  let extraNotes: string | null = null;
+  if (closeIdx >= 0 && closeIdx < text.length - 1) {
+    const after = text.slice(closeIdx + 1).replace(/^\s*·\s*/, '').trim();
+    if (after) extraNotes = after;
+  }
+
+  return { header, cost, sale, netProfit, totalGain, extraNotes };
+}
+
+/**
  * Pure, read-only calculation of a production run by desired quantity.
  * Never mutates the recipe, ingredients, settings, or stock balances.
  */
@@ -319,7 +601,8 @@ export function calculateProductionPlan(
   ingredients: Ingredient[],
   allRecipes: Recipe[],
   settings: Settings,
-  balances: Record<string, number>
+  balances: Record<string, number>,
+  saleChannel?: ProductionSaleChannel
 ): ProductionPlan {
   const baseYieldQty = recipe.yieldQty > 0 ? recipe.yieldQty : 1;
   const safeDesiredQty = Number.isFinite(desiredQty) && desiredQty > 0 ? desiredQty : 0;
@@ -473,6 +756,31 @@ export function calculateProductionPlan(
   const totalCost = ingredientsWithWasteCost + packagingCost + operationalCost + laborCost;
   const unitCost = safeDesiredQty > 0 ? totalCost / safeDesiredQty : 0;
 
+  const costs: ProductionCostSummary = {
+    ingredientsRawCost,
+    subrecipesCost,
+    wasteCost,
+    ingredientsWithWasteCost,
+    packagingCost,
+    operationalRatePerHour,
+    operationalCost,
+    laborRatePerHour,
+    laborLevel: recipe.laborLevel ?? 'global',
+    laborCost,
+    totalCost,
+    unitCost,
+    baseBatchCost: baseBreakdown.totalBatchCost,
+    baseUnitCost: baseBreakdown.unitCost,
+  };
+
+  const financials = computeProductionFinancials(
+    recipe,
+    safeDesiredQty,
+    costs,
+    baseBreakdown,
+    saleChannel
+  );
+
   const shortageCount = deductionLines.filter((l) => l.willGoNegative).length;
 
   return {
@@ -482,22 +790,8 @@ export function calculateProductionPlan(
     factor,
     factorPercent,
     time,
-    costs: {
-      ingredientsRawCost,
-      subrecipesCost,
-      wasteCost,
-      ingredientsWithWasteCost,
-      packagingCost,
-      operationalRatePerHour,
-      operationalCost,
-      laborRatePerHour,
-      laborLevel: recipe.laborLevel ?? 'global',
-      laborCost,
-      totalCost,
-      unitCost,
-      baseBatchCost: baseBreakdown.totalBatchCost,
-      baseUnitCost: baseBreakdown.unitCost,
-    },
+    costs,
+    financials,
     baseBreakdown,
     ingredientLines,
     subrecipeLines,

@@ -18,7 +18,7 @@ import { SettingsView } from './components/Settings';
 import { Stock } from './components/Stock';
 import { TechnicalSheet } from './components/TechnicalSheet';
 import { getRecipeLaborRate, getRecipesUsingIngredient, getRecipesUsingSubrecipe } from './lib/calc';
-import { formatDurationMinutes } from './lib/production';
+import { buildProductionLogNote } from './lib/production';
 import {
   deleteRecipePhotoFromR2,
   extractManagedR2Key,
@@ -921,21 +921,29 @@ export default function App() {
     activeMinutes: number;
     restMinutes: number;
     estimatedTotalCost: number;
+    estimatedTotalSale?: number;
+    estimatedNetProfit?: number;
+    estimatedTotalGainWithLabor?: number;
+    hasSalePrice?: boolean;
     lines: StockDeductionLine[];
     notes: string;
   }): Promise<{ ok: boolean; error: string | null }> => {
     if (!supabaseUserEmail) return { ok: false, error: 'Sessão expirada.' };
     const qtyLabel = params.desiredQty.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-    const factorPct = (params.factor * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-    const timeLabel = formatDurationMinutes(params.activeMinutes);
-    const restLabel =
-      params.restMinutes > 0 ? ` + ${formatDurationMinutes(params.restMinutes)} descanso` : '';
-    const costLabel = params.estimatedTotalCost.toLocaleString('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
+    const fullNote = buildProductionLogNote({
+      recipeName: params.recipe.name,
+      desiredQty: params.desiredQty,
+      yieldUnit: params.recipe.yieldUnit,
+      factor: params.factor,
+      activeMinutes: params.activeMinutes,
+      restMinutes: params.restMinutes,
+      totalCost: params.estimatedTotalCost,
+      totalSale: params.estimatedTotalSale,
+      netProfit: params.estimatedNetProfit,
+      totalGainWithLabor: params.estimatedTotalGainWithLabor,
+      hasSalePrice: params.hasSalePrice,
+      userNotes: params.notes,
     });
-    const baseNote = `Produção: ${params.recipe.name} — ${qtyLabel} ${params.recipe.yieldUnit} (${factorPct}% · ${timeLabel} ativo${restLabel} · ${costLabel})`;
-    const fullNote = params.notes ? `${baseNote} · ${params.notes}` : baseNote;
 
     const res = await insertStockMovementsBatch(
       supabaseConfig,

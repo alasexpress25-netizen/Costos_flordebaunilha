@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { calculateRecipeBreakdown } from './calc';
 import {
+  buildProductionLogNote,
   calculateProductionPlan,
   computePieQtyFromDiameter,
   computeProductionTime,
+  computeRecipeBatchFinancials,
   formatDurationMinutes,
   getEffectiveProductionShortcuts,
   isPieOrCakeRecipe,
+  parseProductionLogNote,
   parseShortcutsInput,
 } from './production';
 import type { Ingredient, Recipe, Settings } from '../types';
@@ -301,3 +304,111 @@ test('Pie/cake detection, diameter scaling, shortcuts, and duration formatting',
   assert.equal(formatDurationMinutes(120), '2h');
   assert.equal(formatDurationMinutes(150), '2h 30min');
 });
+
+test('Financial summary separates cost without labor, labor, total cost, total sale, net profit, and take-home', () => {
+  const balances = { farinha: 5, leite: 5, ovos: 60, 'caixa-12': 10 };
+
+  // Donuts 12 un: direct = 5+5+8 = 18, labor = 40 (1h * 40), totalCost = 58, retail sale = 12 * 10 = 120
+  const plan12 = calculateProductionPlan(donutsBase48, 12, sampleIngredients, [donutsBase48], baseSettings, balances);
+  assert.equal(plan12.financials.channel, 'varejo');
+  assert.equal(plan12.financials.hasSalePrice, true);
+  assert.equal(plan12.financials.directCostWithoutLabor, 18);
+  assert.equal(plan12.financials.laborCost, 40);
+  assert.equal(plan12.financials.totalCostWithLabor, 58);
+  assert.equal(plan12.financials.totalSale, 120);
+  assert.equal(plan12.financials.netProfit, 62); // 120 - 58
+  assert.equal(plan12.financials.totalGainWithLabor, 102); // 62 + 40 = 120 - 18
+  assert.equal(plan12.financials.netMarginPercent, 51.7);
+  assert.equal(plan12.financials.totalGainMarginPercent, 85);
+
+  // Wholesale channel on 48 un: direct = 20+20+20 = 60, labor = 100 (2.5h * 40), totalCost = 160, sale = 48 * 8 = 384
+  const plan48Wholesale = calculateProductionPlan(
+    donutsBase48,
+    48,
+    sampleIngredients,
+    [donutsBase48],
+    baseSettings,
+    balances,
+    'atacado'
+  );
+  assert.equal(plan48Wholesale.financials.channel, 'atacado');
+  assert.equal(plan48Wholesale.financials.totalSale, 384);
+  assert.equal(plan48Wholesale.financials.totalCostWithLabor, 160);
+  assert.equal(plan48Wholesale.financials.netProfit, 224);
+  assert.equal(plan48Wholesale.financials.totalGainWithLabor, 324); // 224 + 100
+
+  // Suggested 70% fallback when no retail/wholesale price is set
+  const noPriceRecipe: Recipe = {
+    ...donutsBase48,
+    currentRetailPrice: 0,
+    currentWholesalePrice: 0,
+  };
+  const planFallback = calculateProductionPlan(noPriceRecipe, 48, sampleIngredients, [noPriceRecipe], baseSettings, balances);
+  assert.equal(planFallback.financials.channel, 'sugerido70');
+  assert.equal(planFallback.financials.hasSalePrice, true);
+  assert.ok(planFallback.financials.totalSale > planFallback.financials.totalCostWithLabor);
+});
+
+test('Financial summary handles delivery, payment fees, and negative net profit while still positive take-home', () => {
+  const lowPriceRecipe: Recipe = {
+    ...donutsBase48,
+    currentRetailPrice: 5, // 12 * 5 = R$ 60 sale
+    deliveryCostPerUnit: 0.5, // 12 * 0.5 = R$ 6 delivery
+    paymentFeePercent: 10, // 10% of 60 = R$ 6 fee
+  };
+
+  // direct = 18, labor = 40, totalCost = 58, sale = 60, delivery = 6, fee = 6
+  // netProfit = 60 - 58 - 6 - 6 = -10 (doesn't pay full R$ 40/h labor rate!)
+  // totalGainWithLabor = -10 + 40 = +30 (still puts R$ 30 in pocket!)
+  const plan = calculateProductionPlan(lowPriceRecipe, 12, sampleIngredients, [lowPriceRecipe], baseSettings, {});
+  assert.equal(plan.financials.totalSale, 60);
+  assert.equal(plan.financials.deliveryCostTotal, 6);
+  assert.equal(plan.financials.paymentFeeTotal, 6);
+  assert.equal(plan.financials.netProfit, -10);
+  assert.equal(plan.financials.totalGainWithLabor, 30);
+});
+
+test('Production log note formats and parses cost, sale, net profit (including negative), and take-home', () => {
+  const note = buildProductionLogNote({
+    recipeName: 'Donuts Artesanais',
+    desiredQty: 12,
+    yieldUnit: 'un',
+    factor: 0.25,
+    activeMinutes: 60,
+    restMinutes: 120,
+    totalCost: 58,
+    totalSale: 60,
+    netProfit: -10,
+    totalGainWithLabor: 30,
+    hasSalePrice: true,
+    userNotes: 'Encomenda Maria',
+  });
+
+  const parsed = parseProductionLogNote(note);
+  assert.equal(parsed.header, 'Produção: Donuts Artesanais — 12 un');
+  assert.equal(parsed.cost, 58);
+  assert.equal(parsed.sale, 60);
+  assert.equal(parsed.netProfit, -10);
+  assert.equal(parsed.totalGain, 30);
+  assert.equal(parsed.extraNotes, 'Encomenda Maria');
+
+  // Legacy note without financial tags falls back gracefully
+  const legacyParsed = parseProductionLogNote('Produção antiga sem valores');
+  assert.equal(legacyParsed.header, 'Produção antiga sem valores');
+  assert.equal(legacyParsed.cost, null);
+  assert.equal(legacyParsed.sale, null);
+});
+
+test('Recipe batch financials match existing RecipeCostBreakdown totals', () => {
+  const breakdown = calculateRecipeBreakdown(donutsBase48, sampleIngredients, [donutsBase48], baseSettings);
+  const f = computeRecipeBatchFinancials(donutsBase48, breakdown);
+
+  assert.equal(f.totalCostWithLabor, Number(breakdown.totalBatchCost.toFixed(4)));
+  assert.equal(f.laborCost, Number(breakdown.laborCost.toFixed(4)));
+  assert.equal(f.directCostWithoutLabor, Number((breakdown.totalBatchCost - breakdown.laborCost).toFixed(4)));
+  assert.equal(f.totalSale, 480);
+  assert.equal(f.netProfit, Number((480 - breakdown.totalBatchCost).toFixed(4)));
+  assert.equal(f.totalGainWithLabor, Number((480 - (breakdown.totalBatchCost - breakdown.laborCost)).toFixed(4)));
+});
+
+

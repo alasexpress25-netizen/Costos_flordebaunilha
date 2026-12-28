@@ -7,6 +7,7 @@ import {
   formatQty,
   getLaborRate,
 } from '../lib/calc';
+import { computeRecipeBatchFinancials } from '../lib/production';
 import type { AppData, Recipe, RecipeCostBreakdown } from '../types';
 
 interface DashboardProps {
@@ -229,6 +230,7 @@ export function Dashboard({
             const b = breakdownMap.get(recipe.id)!;
             const suggested70 = b.suggestedTiers.find((t) => t.marginPercent === 70) || b.suggestedTiers[1] || b.suggestedTiers[0];
             const isHealthyRetail = b.retail ? b.retail.netProfit > 0 : null;
+            const batch = computeRecipeBatchFinancials(recipe, b);
 
             return (
               <article
@@ -349,6 +351,58 @@ export function Dashboard({
                               <span className="text-[#8C847B] font-sans text-xs">Não definido</span>
                             )}
                           </span>
+                        </div>
+
+                        <div className="mt-3 pt-3 border-t border-dashed border-[#E6E2DB] bg-[#FAF9F7] rounded-md p-3 space-y-1.5 text-xs">
+                          <div className="flex items-baseline justify-between gap-2 text-[#6B645C]">
+                            <span className="font-medium text-[#1F1B18]">
+                              Lote ({formatQty(recipe.yieldQty)} {recipe.yieldUnit})
+                            </span>
+                            <span>{batch.channelLabel}</span>
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-[#6B645C]">Custo total</span>
+                            <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
+                              {formatBRL(batch.totalCostWithLabor)}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#8C847B] font-mono tabular-nums text-right">
+                            Sem MO {formatBRL(batch.directCostWithoutLabor)} + MO {formatBRL(batch.laborCost)}
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-[#6B645C]">Total venda</span>
+                            <span className="font-mono font-semibold text-[#5C2A35] tabular-nums">
+                              {batch.hasSalePrice ? formatBRL(batch.totalSale) : '—'}
+                            </span>
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-[#6B645C]">Lucro líquido</span>
+                            <span
+                              className={`font-mono font-semibold tabular-nums ${
+                                !batch.hasSalePrice
+                                  ? 'text-[#8C847B]'
+                                  : batch.netProfit >= 0
+                                    ? 'text-[#1E6F4C]'
+                                    : 'text-[#A83232]'
+                              }`}
+                            >
+                              {batch.hasSalePrice ? formatBRL(batch.netProfit) : '—'}
+                            </span>
+                          </div>
+                          <div className="pt-1.5 mt-1 border-t border-[#E6E2DB] flex items-baseline justify-between gap-2">
+                            <span className="font-medium text-[#1E6F4C]">No bolso (lucro + MO)</span>
+                            <span
+                              className={`font-mono font-semibold tabular-nums ${
+                                batch.hasSalePrice && batch.totalGainWithLabor < 0
+                                  ? 'text-[#A83232]'
+                                  : 'text-[#1E6F4C]'
+                              }`}
+                            >
+                              {batch.hasSalePrice
+                                ? formatBRL(batch.totalGainWithLabor)
+                                : formatBRL(batch.laborCost)}
+                            </span>
+                          </div>
                         </div>
                       </>
                     )}
