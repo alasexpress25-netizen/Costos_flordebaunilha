@@ -6,6 +6,11 @@ import {
   formatPercent,
   formatQty,
 } from '../lib/calc';
+import {
+  translateCategory,
+  translateChannelLabel,
+  useI18n,
+} from '../lib/i18n';
 import { computeRecipeBatchFinancials, formatBRLRange } from '../lib/production';
 import type { ProductionSaleChannel } from '../lib/production';
 import type { AppData, Recipe } from '../types';
@@ -31,6 +36,7 @@ export function RecipesList({
   onDeleteRecipe,
   onNewRecipe,
 }: RecipesListProps) {
+  const { lang, t } = useI18n();
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'final' | 'subrecipe'>('all');
   const [channelMode, setChannelMode] = useState<ListChannelMode>('auto');
@@ -41,7 +47,12 @@ export function RecipesList({
       .filter((r) => {
         if (typeFilter === 'final' && r.isSubrecipe) return false;
         if (typeFilter === 'subrecipe' && !r.isSubrecipe) return false;
-        if (q && !r.name.toLowerCase().includes(q) && !r.category.toLowerCase().includes(q)) {
+        if (
+          q &&
+          !r.name.toLowerCase().includes(q) &&
+          !r.category.toLowerCase().includes(q) &&
+          !translateCategory(r.category, lang).toLowerCase().includes(q)
+        ) {
           return false;
         }
         return true;
@@ -55,17 +66,20 @@ export function RecipesList({
         );
         return { recipe, breakdown, financials };
       });
-  }, [data, search, typeFilter, channelMode]);
+  }, [data, search, typeFilter, channelMode, lang]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#1F1B18]">
-            Receitas e Subreceitas
+            {t('Receitas e Subreceitas', 'Recetas y Subrecetas')}
           </h1>
           <p className="mt-1 text-sm text-[#6B645C]">
-            Separação entre custo direto certo e mão de obra estimada (otimista −20%, realista e pessimista +30%), com lucro em faixa e ganho no bolso.
+            {t(
+              'Separação entre custo direto certo e mão de obra estimada (otimista −20%, realista e pessimista +30%), com lucro em faixa e ganho no bolso.',
+              'Separación entre costo directo cierto y mano de obra estimada (optimista −20%, realista y pesimista +30%), con ganancia en rango y en el bolsillo.'
+            )}
           </p>
         </div>
         <button
@@ -73,7 +87,7 @@ export function RecipesList({
           onClick={onNewRecipe}
           className="px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] rounded-md transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
         >
-          Adicionar receita
+          {t('Adicionar receita', 'Agregar receta')}
         </button>
       </div>
 
@@ -82,9 +96,9 @@ export function RecipesList({
           <div className="inline-flex items-center p-1 bg-[#F3F0EB] rounded-md">
             {(
               [
-                { id: 'all', label: 'Todas' },
-                { id: 'final', label: 'Receitas finais' },
-                { id: 'subrecipe', label: 'Subreceitas' },
+                { id: 'all', label: t('Todas', 'Todas') },
+                { id: 'final', label: t('Receitas finais', 'Recetas finales') },
+                { id: 'subrecipe', label: t('Subreceitas', 'Subrecetas') },
               ] as const
             ).map((tab) => (
               <button
@@ -105,14 +119,14 @@ export function RecipesList({
           <div
             className="inline-flex items-center p-1 bg-[#F3F0EB] rounded-md"
             role="group"
-            aria-label="Canal de preço de venda no recetario"
+            aria-label={t('Canal de preço de venda no recetario', 'Canal de precio de venta en el recetario')}
           >
             {(
               [
-                { id: 'auto', label: 'Auto' },
-                { id: 'varejo', label: 'Varejo' },
-                { id: 'atacado', label: 'Atacado' },
-                { id: 'sugerido70', label: 'Sug. 70%' },
+                { id: 'auto', label: t('Auto', 'Auto') },
+                { id: 'varejo', label: t('Varejo', 'Minorista') },
+                { id: 'atacado', label: t('Atacado', 'Mayorista') },
+                { id: 'sugerido70', label: t('Sug. 70%', 'Sug. 70%') },
               ] as const
             ).map((opt) => (
               <button
@@ -137,23 +151,34 @@ export function RecipesList({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filtrar por nome ou categoria..."
+            placeholder={t('Filtrar por nome ou categoria...', 'Filtrar por nombre o categoría...')}
             className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18] placeholder:text-[#8C847B]"
           />
         </div>
       </div>
 
       <p className="text-xs text-[#6B645C] -mt-2">
-        <strong>Lucro (faixa)</strong> = do cenário pessimista (+30% MO) ao otimista (−20% MO).{' '}
-        <strong className="text-[#17573B]">No bolso</strong> = lucro + sua MO (igual nos 3 cenários).
+        <strong>{t('Lucro (faixa)', 'Ganancia (rango)')}</strong> ={' '}
+        {t(
+          'do cenário pessimista (+30% MO) ao otimista (−20% MO). ',
+          'del escenario pesimista (+30% MO) al optimista (−20% MO). '
+        )}
+        <strong className="text-[#17573B]">{t('No bolso', 'En el bolsillo')}</strong> ={' '}
+        {t(
+          'lucro + sua MO (igual nos 3 cenários).',
+          'ganancia + tu MO (igual en los 3 escenarios).'
+        )}
       </p>
 
       <div className="bg-white border border-[#E6E2DB] rounded-lg overflow-hidden">
-        {/* Mobile stacked cards so Cost, Sale, Net Profit, and Take-Home are immediately readable */}
+        {/* Mobile stacked cards */}
         <ul className="md:hidden divide-y divide-[#E6E2DB]">
           {rows.length === 0 ? (
             <li className="py-12 px-4 text-center text-sm text-[#6B645C]">
-              Nenhuma receita corresponde ao filtro aplicado.
+              {t(
+                'Nenhuma receita corresponde ao filtro aplicado.',
+                'Ninguna receta coincide con el filtro aplicado.'
+              )}
             </li>
           ) : (
             rows.map(({ recipe, breakdown: b, financials: f }) => (
@@ -168,7 +193,10 @@ export function RecipesList({
                       {recipe.name}
                     </button>
                     <div className="text-xs text-[#8C847B] mt-0.5">
-                      {recipe.isSubrecipe ? 'Subreceita' : recipe.category} ·{' '}
+                      {recipe.isSubrecipe
+                        ? t('Subreceita', 'Subreceta')
+                        : translateCategory(recipe.category, lang)}{' '}
+                      ·{' '}
                       <span className="font-mono tabular-nums">
                         {formatQty(recipe.yieldQty)} {recipe.yieldUnit}
                       </span>{' '}
@@ -177,19 +205,24 @@ export function RecipesList({
                         {formatBRL(b.unitCost)}/{recipe.yieldUnit}
                       </span>
                       {recipe.isExample && (
-                        <span className="text-[#9A6B25]"> · Exemplo fictício</span>
+                        <span className="text-[#9A6B25]">
+                          {' '}
+                          · {t('Exemplo fictício', 'Ejemplo ficticio')}
+                        </span>
                       )}
                     </div>
                   </div>
                   <span className="text-[11px] text-[#6B645C] whitespace-nowrap shrink-0">
-                    {f.hasSalePrice ? f.channelLabel : 'Sem preço'}
+                    {f.hasSalePrice
+                      ? translateChannelLabel(f.channelLabel, lang)
+                      : t('Sem preço', 'Sin precio')}
                   </span>
                 </div>
 
                 <div className="space-y-2">
                   <div className="grid grid-cols-2 gap-x-4 gap-y-2 bg-[#FAF9F7] border border-[#E6E2DB] rounded-md p-3 text-xs">
                     <div>
-                      <div className="text-[#6B645C]">Direto certo</div>
+                      <div className="text-[#6B645C]">{t('Direto certo', 'Directo cierto')}</div>
                       <div className="font-mono text-sm font-semibold text-[#1F1B18] tabular-nums">
                         {formatBRL(f.directCostWithoutLabor)}
                       </div>
@@ -199,19 +232,21 @@ export function RecipesList({
                     </div>
 
                     <div>
-                      <div className="text-[#6B645C]">Total venda</div>
+                      <div className="text-[#6B645C]">{t('Total venda', 'Total venta')}</div>
                       <div className="font-mono text-sm font-semibold text-[#5C2A35] tabular-nums">
                         {f.hasSalePrice ? formatBRL(f.totalSale) : '—'}
                       </div>
                       <div className="font-mono text-[10px] text-[#8C847B] tabular-nums">
                         {f.hasSalePrice
                           ? `${formatBRL(f.unitSalePrice)}/${recipe.yieldUnit}`
-                          : 'Defina na receita'}
+                          : t('Defina na receita', 'Defínelo en la receta')}
                       </div>
                     </div>
 
                     <div className="col-span-2 pt-1.5 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2">
-                      <span className="text-[#6B645C]">Lucro (faixa)</span>
+                      <span className="text-[#6B645C]">
+                        {t('Lucro (faixa)', 'Ganancia (rango)')}
+                      </span>
                       <div className="text-right">
                         <div
                           className={`font-mono text-sm font-semibold tabular-nums ${
@@ -236,7 +271,9 @@ export function RecipesList({
                     </div>
 
                     <div className="col-span-2 px-2.5 py-2 bg-[#EAF4EF] border border-[#BCDCC9] rounded flex items-baseline justify-between gap-2">
-                      <span className="text-[#17573B] font-semibold">No bolso (lucro + MO)</span>
+                      <span className="text-[#17573B] font-semibold">
+                        {t('No bolso (lucro + MO)', 'En el bolsillo (ganancia + MO)')}
+                      </span>
                       <span
                         className={`font-mono text-sm font-semibold tabular-nums ${
                           f.hasSalePrice && f.totalGainWithLabor < 0
@@ -260,10 +297,19 @@ export function RecipesList({
                       <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                       <span>
                         {f.scenarios.directCostUncovered
-                          ? 'Não cobre nem o custo direto certo.'
+                          ? t(
+                              'Não cobre nem o custo direto certo.',
+                              'No cubre ni el costo directo cierto.'
+                            )
                           : f.scenarios.realisticUncovered
-                            ? 'Não cobre MO no realista nem no pessimista.'
-                            : 'Não cobre MO no cenário pessimista (+30%).'}{' '}
+                            ? t(
+                                'Não cobre MO no realista nem no pessimista.',
+                                'No cubre MO en realista ni en pesimista.'
+                              )
+                            : t(
+                                'Não cobre MO no cenário pessimista (+30%).',
+                                'No cubre MO en el escenario pesimista (+30%).'
+                              )}{' '}
                         Mín.:{' '}
                         <strong className="font-mono tabular-nums">
                           {formatBRL(f.scenarios.minUnitPriceForPessimistic)}/{recipe.yieldUnit}
@@ -281,7 +327,7 @@ export function RecipesList({
                       className="inline-flex items-center gap-1 text-xs font-medium text-[#1E6F4C] cursor-pointer"
                     >
                       <ChefHat className="w-3.5 h-3.5" />
-                      <span>Produzi</span>
+                      <span>{t('Produzi', 'Produje')}</span>
                     </button>
                     <button
                       type="button"
@@ -289,7 +335,7 @@ export function RecipesList({
                       className="inline-flex items-center gap-1 text-xs font-medium text-[#5C2A35] cursor-pointer"
                     >
                       <Pencil className="w-3.5 h-3.5" />
-                      <span>Editar</span>
+                      <span>{t('Editar', 'Editar')}</span>
                     </button>
                     <button
                       type="button"
@@ -297,14 +343,14 @@ export function RecipesList({
                       className="inline-flex items-center gap-1 text-xs font-medium text-[#6B645C] cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5" />
-                      <span>Ficha</span>
+                      <span>{t('Ficha', 'Ficha')}</span>
                     </button>
                   </div>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => onDuplicateRecipe(recipe.id)}
-                      aria-label={`Duplicar ${recipe.name}`}
+                      aria-label={`${t('Duplicar', 'Duplicar')} ${recipe.name}`}
                       className="p-1.5 text-[#6B645C] hover:bg-[#F3F0EB] rounded cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
@@ -312,7 +358,7 @@ export function RecipesList({
                     <button
                       type="button"
                       onClick={() => onDeleteRecipe(recipe.id)}
-                      aria-label={`Excluir ${recipe.name}`}
+                      aria-label={`${t('Excluir', 'Eliminar')} ${recipe.name}`}
                       className="p-1.5 text-[#6B645C] hover:text-[#A83232] hover:bg-[#FBECEC] rounded cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -329,26 +375,40 @@ export function RecipesList({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-[#E6E2DB] bg-[#FAF9F7] text-xs font-medium text-[#6B645C]">
-                <th className="py-3 px-4">Receita</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">Direto certo</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">MO est. (faixa)</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">Total venda</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">Lucro (faixa)</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">No bolso</th>
-                <th className="py-3 px-4 text-right">Ações</th>
+                <th className="py-3 px-4">{t('Receita', 'Receta')}</th>
+                <th className="py-3 px-3 text-right whitespace-nowrap">
+                  {t('Direto certo', 'Directo cierto')}
+                </th>
+                <th className="py-3 px-3 text-right whitespace-nowrap">
+                  {t('MO est. (faixa)', 'MO est. (rango)')}
+                </th>
+                <th className="py-3 px-3 text-right whitespace-nowrap">
+                  {t('Total venda', 'Total venta')}
+                </th>
+                <th className="py-3 px-3 text-right whitespace-nowrap">
+                  {t('Lucro (faixa)', 'Ganancia (rango)')}
+                </th>
+                <th className="py-3 px-3 text-right whitespace-nowrap">
+                  {t('No bolso', 'En el bolsillo')}
+                </th>
+                <th className="py-3 px-4 text-right">{t('Ações', 'Acciones')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E6E2DB] text-sm">
               {rows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 px-4 text-center text-[#6B645C]">
-                    Nenhuma receita corresponde ao filtro aplicado.
+                    {t(
+                      'Nenhuma receita corresponde ao filtro aplicado.',
+                      'Ninguna receta coincide con el filtro aplicado.'
+                    )}
                   </td>
                 </tr>
               ) : (
                 rows.map(({ recipe, breakdown: b, financials: f }) => {
                   const hasPessWarning = f.hasSalePrice && f.scenarios.pessimisticUncovered;
-                  const isSevere = f.scenarios.directCostUncovered || f.scenarios.realisticUncovered;
+                  const isSevere =
+                    f.scenarios.directCostUncovered || f.scenarios.realisticUncovered;
                   return (
                     <tr key={recipe.id} className="hover:bg-[#FAF9F7] transition-colors">
                       <td className="py-3 px-4">
@@ -360,7 +420,10 @@ export function RecipesList({
                           {recipe.name}
                         </button>
                         <div className="text-xs text-[#8C847B]">
-                          {recipe.isSubrecipe ? 'Subreceita' : recipe.category} ·{' '}
+                          {recipe.isSubrecipe
+                            ? t('Subreceita', 'Subreceta')
+                            : translateCategory(recipe.category, lang)}{' '}
+                          ·{' '}
                           <span className="font-mono tabular-nums">
                             {formatQty(recipe.yieldQty)} {recipe.yieldUnit}
                           </span>{' '}
@@ -369,7 +432,10 @@ export function RecipesList({
                             {formatBRL(b.unitCost)}/{recipe.yieldUnit}
                           </span>
                           {recipe.isExample && (
-                            <span className="text-[#9A6B25]"> · Exemplo fictício</span>
+                            <span className="text-[#9A6B25]">
+                              {' '}
+                              · {t('Exemplo fictício', 'Ejemplo ficticio')}
+                            </span>
                           )}
                         </div>
                         {hasPessWarning && (
@@ -381,13 +447,17 @@ export function RecipesList({
                             <AlertTriangle className="w-3 h-3 shrink-0" />
                             <span>
                               {f.scenarios.directCostUncovered
-                                ? 'Abaixo do custo direto'
+                                ? t('Abaixo do custo direto', 'Bajo el costo directo')
                                 : f.scenarios.realisticUncovered
-                                  ? 'Não cobre MO realista/pessimista'
-                                  : 'Não cobre MO pessimista'}{' '}
+                                  ? t(
+                                      'Não cobre MO realista/pessimista',
+                                      'No cubre MO realista/pesimista'
+                                    )
+                                  : t('Não cobre MO pessimista', 'No cubre MO pesimista')}{' '}
                               · mín.{' '}
                               <span className="font-mono tabular-nums">
-                                {formatBRL(f.scenarios.minUnitPriceForPessimistic)}/{recipe.yieldUnit}
+                                {formatBRL(f.scenarios.minUnitPriceForPessimistic)}/
+                                {recipe.yieldUnit}
                               </span>
                             </span>
                           </div>
@@ -414,7 +484,8 @@ export function RecipesList({
                               {formatBRL(f.totalSale)}
                             </div>
                             <div className="text-[11px] font-sans text-[#8C847B]">
-                              {f.channelLabel} · {formatBRL(f.unitSalePrice)}/{recipe.yieldUnit}
+                              {translateChannelLabel(f.channelLabel, lang)} ·{' '}
+                              {formatBRL(f.unitSalePrice)}/{recipe.yieldUnit}
                             </div>
                           </div>
                         ) : (
@@ -451,59 +522,61 @@ export function RecipesList({
                           {f.hasSalePrice ? formatBRL(f.totalGainWithLabor) : formatBRL(f.laborCost)}
                         </div>
                         <div className="text-[11px] font-sans text-[#2D6A4F]">
-                          {f.hasSalePrice ? 'Lucro + MO' : 'Só MO'}
+                          {f.hasSalePrice
+                            ? t('Lucro + MO', 'Ganancia + MO')
+                            : t('Só MO', 'Solo MO')}
                         </div>
                       </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onProduceRecipe(recipe)}
-                          title="Produzi (baixar estoque)"
-                          aria-label={`Produzi ${recipe.name}`}
-                          className="p-1.5 text-[#1E6F4C] hover:bg-[#EDF6F1] rounded transition-colors cursor-pointer"
-                        >
-                          <ChefHat className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onEditRecipe(recipe.id)}
-                          title="Editar"
-                          aria-label={`Editar ${recipe.name}`}
-                          className="p-1.5 text-[#6B645C] hover:text-[#5C2A35] hover:bg-[#F6EEF0] rounded transition-colors cursor-pointer"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onViewSheet(recipe.id)}
-                          title="Ficha técnica"
-                          aria-label={`Ficha técnica de ${recipe.name}`}
-                          className="p-1.5 text-[#6B645C] hover:text-[#1F1B18] hover:bg-[#F3F0EB] rounded transition-colors cursor-pointer"
-                        >
-                          <FileText className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDuplicateRecipe(recipe.id)}
-                          title="Duplicar"
-                          aria-label={`Duplicar ${recipe.name}`}
-                          className="p-1.5 text-[#6B645C] hover:text-[#1F1B18] hover:bg-[#F3F0EB] rounded transition-colors cursor-pointer"
-                        >
-                          <Copy className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteRecipe(recipe.id)}
-                          title="Excluir"
-                          aria-label={`Excluir ${recipe.name}`}
-                          className="p-1.5 text-[#6B645C] hover:text-[#A83232] hover:bg-[#FBECEC] rounded transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onProduceRecipe(recipe)}
+                            title={t('Produzi (baixar estoque)', 'Produje (descontar stock)')}
+                            aria-label={`${t('Produzi', 'Produje')} ${recipe.name}`}
+                            className="p-1.5 text-[#1E6F4C] hover:bg-[#EDF6F1] rounded transition-colors cursor-pointer"
+                          >
+                            <ChefHat className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onEditRecipe(recipe.id)}
+                            title={t('Editar', 'Editar')}
+                            aria-label={`${t('Editar', 'Editar')} ${recipe.name}`}
+                            className="p-1.5 text-[#6B645C] hover:text-[#5C2A35] hover:bg-[#F6EEF0] rounded transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onViewSheet(recipe.id)}
+                            title={t('Ficha técnica', 'Ficha técnica')}
+                            aria-label={`${t('Ficha técnica de', 'Ficha técnica de')} ${recipe.name}`}
+                            className="p-1.5 text-[#6B645C] hover:text-[#1F1B18] hover:bg-[#F3F0EB] rounded transition-colors cursor-pointer"
+                          >
+                            <FileText className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDuplicateRecipe(recipe.id)}
+                            title={t('Duplicar', 'Duplicar')}
+                            aria-label={`${t('Duplicar', 'Duplicar')} ${recipe.name}`}
+                            className="p-1.5 text-[#6B645C] hover:text-[#1F1B18] hover:bg-[#F3F0EB] rounded transition-colors cursor-pointer"
+                          >
+                            <Copy className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteRecipe(recipe.id)}
+                            title={t('Excluir', 'Eliminar')}
+                            aria-label={`${t('Excluir', 'Eliminar')} ${recipe.name}`}
+                            className="p-1.5 text-[#6B645C] hover:text-[#A83232] hover:bg-[#FBECEC] rounded transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
                   );
                 })
               )}
@@ -514,4 +587,3 @@ export function RecipesList({
     </div>
   );
 }
-

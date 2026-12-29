@@ -1,5 +1,6 @@
 import { Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useI18n } from '../lib/i18n';
 import type { Recipe } from '../types';
 
 interface LabelsProps {
@@ -38,12 +39,15 @@ const GRID_COL_CLASSES: Record<number, string> = {
 };
 
 export function Labels({ recipes, businessName }: LabelsProps) {
+  const { t } = useI18n();
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>('');
   const [productName, setProductName] = useState<string>(recipes[0]?.name ?? '');
   const [brandName, setBrandName] = useState<string>(businessName || 'Flor de Baunilha');
   const [productionDate, setProductionDate] = useState<string>(todayIso());
   const [validityDays, setValidityDays] = useState<number>(7);
-  const [extraNote, setExtraNote] = useState<string>('Conservar em local fresco');
+  const [extraNote, setExtraNote] = useState<string>(() =>
+    t('Conservar em local fresco', 'Conservar en un lugar fresco')
+  );
   const [cols, setCols] = useState<2 | 3 | 4>(3);
   const [rows, setRows] = useState<number>(7);
   const [customCount, setCustomCount] = useState<number>(21);
@@ -76,10 +80,13 @@ export function Labels({ recipes, businessName }: LabelsProps) {
       <div className="no-print flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#1F1B18]">
-            Etiquetas de Validade
+            {t('Etiquetas de Validade', 'Etiquetas de Vencimiento')}
           </h1>
           <p className="mt-1 text-sm text-[#6B645C]">
-            Gere uma folha A4 pronta para impressão com fabricação, validade calculada e nome da marca.
+            {t(
+              'Gere uma folha A4 pronta para impressão com fabricação, validade calculada e nome da marca.',
+              'Genera una hoja A4 lista para imprimir con elaboración, vencimiento calculado y nombre de la marca.'
+            )}
           </p>
         </div>
 
@@ -89,7 +96,7 @@ export function Labels({ recipes, businessName }: LabelsProps) {
           className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] rounded-md transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer"
         >
           <Printer className="w-4 h-4" />
-          <span>Imprimir etiquetas</span>
+          <span>{t('Imprimir etiquetas', 'Imprimir etiquetas')}</span>
         </button>
       </div>
 
@@ -97,14 +104,14 @@ export function Labels({ recipes, businessName }: LabelsProps) {
       <section className="no-print bg-white border border-[#E6E2DB] rounded-lg p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
           <label className="block text-xs font-medium text-[#6B645C] mb-1">
-            Escolher receita (opcional)
+            {t('Escolher receita (opcional)', 'Elegir receta (opcional)')}
           </label>
           <select
             value={selectedRecipeId}
             onChange={(e) => handleSelectRecipe(e.target.value)}
             className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
           >
-            <option value="">Texto livre</option>
+            <option value="">{t('Texto livre', 'Texto libre')}</option>
             {recipes.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
@@ -115,7 +122,7 @@ export function Labels({ recipes, businessName }: LabelsProps) {
 
         <div className="lg:col-span-2">
           <label className="block text-xs font-medium text-[#6B645C] mb-1">
-            Nome do produto na etiqueta
+            {t('Nome do produto na etiqueta', 'Nombre del producto en la etiqueta')}
           </label>
           <input
             type="text"
@@ -124,13 +131,15 @@ export function Labels({ recipes, businessName }: LabelsProps) {
               setSelectedRecipeId('');
               setProductName(e.target.value);
             }}
-            placeholder="Ex.: Brigadeiro Gourmet de Baunilha"
+            placeholder={t('Ex.: Brigadeiro Gourmet de Baunilha', 'Ej.: Brigadeiro Gourmet de Vainilla')}
             className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#6B645C] mb-1">Nome da marca</label>
+          <label className="block text-xs font-medium text-[#6B645C] mb-1">
+            {t('Nome da marca', 'Nombre de la marca')}
+          </label>
           <input
             type="text"
             value={brandName}
@@ -140,7 +149,9 @@ export function Labels({ recipes, businessName }: LabelsProps) {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#6B645C] mb-1">Data de produção</label>
+          <label className="block text-xs font-medium text-[#6B645C] mb-1">
+            {t('Data de produção', 'Fecha de producción')}
+          </label>
           <input
             type="date"
             value={productionDate}
@@ -150,7 +161,9 @@ export function Labels({ recipes, businessName }: LabelsProps) {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#6B645C] mb-1">Validade (dias)</label>
+          <label className="block text-xs font-medium text-[#6B645C] mb-1">
+            {t('Validade (dias)', 'Vencimiento (días)')}
+          </label>
           <input
             type="number"
             min="0"
@@ -163,19 +176,21 @@ export function Labels({ recipes, businessName }: LabelsProps) {
 
         <div className="lg:col-span-2">
           <label className="block text-xs font-medium text-[#6B645C] mb-1">
-            Conservação / observação (opcional)
+            {t('Conservação / observação (opcional)', 'Conservación / observación (opcional)')}
           </label>
           <input
             type="text"
             value={extraNote}
             onChange={(e) => setExtraNote(e.target.value)}
-            placeholder="Ex.: Conservar refrigerado"
+            placeholder={t('Ex.: Conservar refrigerado', 'Ej.: Conservar refrigerado')}
             className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#6B645C] mb-1">Colunas na A4</label>
+          <label className="block text-xs font-medium text-[#6B645C] mb-1">
+            {t('Colunas na A4', 'Columnas en A4')}
+          </label>
           <select
             value={cols}
             onChange={(e) => {
@@ -185,14 +200,16 @@ export function Labels({ recipes, businessName }: LabelsProps) {
             }}
             className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
           >
-            <option value={2}>2 colunas</option>
-            <option value={3}>3 colunas</option>
-            <option value={4}>4 colunas</option>
+            <option value={2}>{t('2 colunas', '2 columnas')}</option>
+            <option value={3}>{t('3 colunas', '3 columnas')}</option>
+            <option value={4}>{t('4 colunas', '4 columnas')}</option>
           </select>
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-[#6B645C] mb-1">Linhas na A4</label>
+          <label className="block text-xs font-medium text-[#6B645C] mb-1">
+            {t('Linhas na A4', 'Filas en A4')}
+          </label>
           <select
             value={rows}
             onChange={(e) => {
@@ -204,7 +221,7 @@ export function Labels({ recipes, businessName }: LabelsProps) {
           >
             {[4, 5, 6, 7, 8, 9, 10].map((r) => (
               <option key={r} value={r}>
-                {r} linhas
+                {r} {t('linhas', 'filas')}
               </option>
             ))}
           </select>
@@ -212,7 +229,7 @@ export function Labels({ recipes, businessName }: LabelsProps) {
 
         <div>
           <label className="block text-xs font-medium text-[#6B645C] mb-1">
-            Qtd. de etiquetas
+            {t('Qtd. de etiquetas', 'Cant. de etiquetas')}
           </label>
           <input
             type="number"
@@ -226,10 +243,12 @@ export function Labels({ recipes, businessName }: LabelsProps) {
 
         <div className="flex flex-col justify-end pb-2 text-xs text-[#6B645C]">
           <span>
-            Validade final:{' '}
+            {t('Validade final:', 'Vencimiento final:')}{' '}
             <strong className="font-mono text-[#5C2A35]">{formatIsoBR(expiryDate)}</strong>
           </span>
-          <span>Grade: {cols} × {rows} ({cols * rows} por folha A4)</span>
+          <span>
+            {t('Grade:', 'Grilla:')} {cols} × {rows} ({cols * rows} {t('por folha A4', 'por hoja A4')})
+          </span>
         </div>
       </section>
 
@@ -246,15 +265,15 @@ export function Labels({ recipes, businessName }: LabelsProps) {
               </div>
 
               <div className="text-xs sm:text-sm font-semibold text-[#1F1B18] leading-tight my-1.5 break-words">
-                {productName.trim() || 'Produto'}
+                {productName.trim() || t('Produto', 'Producto')}
               </div>
 
               <div className="space-y-0.5 text-[10px] font-mono tabular-nums text-[#1F1B18]">
                 <div>
-                  <span className="text-[#6B645C]">Fab.:</span> {formatIsoBR(productionDate)}
+                  <span className="text-[#6B645C]">{t('Fab.:', 'Elab.:')}</span> {formatIsoBR(productionDate)}
                 </div>
                 <div className="font-semibold">
-                  <span className="text-[#6B645C] font-normal">Val.:</span>{' '}
+                  <span className="text-[#6B645C] font-normal">{t('Val.:', 'Vto.:')}</span>{' '}
                   {formatIsoBR(expiryDate)}
                 </div>
                 {extraNote.trim() && (

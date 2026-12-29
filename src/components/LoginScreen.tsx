@@ -1,11 +1,13 @@
 import { Lock } from 'lucide-react';
 import { useState } from 'react';
+import { LanguageSwitcher, useI18n } from '../lib/i18n';
 
 interface LoginScreenProps {
   onSignIn: (email: string, password: string) => Promise<string | null>;
 }
 
 export function LoginScreen({ onSignIn }: LoginScreenProps) {
+  const { t } = useI18n();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,7 +28,11 @@ export function LoginScreen({ onSignIn }: LoginScreenProps) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[#FAF9F7] text-[#1F1B18]">
+    <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-[#FAF9F7] text-[#1F1B18] relative">
+      <div className="absolute top-4 right-4">
+        <LanguageSwitcher />
+      </div>
+
       <div className="w-full max-w-md bg-white border border-[#E6E2DB] rounded-lg p-7 sm:p-8 space-y-6">
         <div className="space-y-3 text-center">
           <img
@@ -38,14 +44,17 @@ export function LoginScreen({ onSignIn }: LoginScreenProps) {
             Flor de Baunilha
           </div>
           <p className="text-sm text-[#6B645C]">
-            Acesso restrito. Entre com seu email e senha cadastrados para abrir a calculadora.
+            {t(
+              'Acesso restrito. Entre com seu email e senha cadastrados para abrir a calculadora.',
+              'Acceso restringido. Ingresa con tu correo y contraseña registrados para abrir la calculadora.'
+            )}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="login-email" className="block text-xs font-medium text-[#6B645C] mb-1">
-              Email
+              {t('Email', 'Correo electrónico')}
             </label>
             <input
               id="login-email"
@@ -54,14 +63,14 @@ export function LoginScreen({ onSignIn }: LoginScreenProps) {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="seu@email.com"
+              placeholder={t('seu@email.com', 'tu@correo.com')}
               className="w-full h-11 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
             />
           </div>
 
           <div>
             <label htmlFor="login-password" className="block text-xs font-medium text-[#6B645C] mb-1">
-              Senha
+              {t('Senha', 'Contraseña')}
             </label>
             <input
               id="login-password"
@@ -90,12 +99,15 @@ export function LoginScreen({ onSignIn }: LoginScreenProps) {
             className="w-full h-11 inline-flex items-center justify-center gap-2 px-4 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:opacity-60 rounded-md transition-colors cursor-pointer"
           >
             <Lock className="w-4 h-4" />
-            <span>{loading ? 'Entrando...' : 'Entrar'}</span>
+            <span>{loading ? t('Entrando...', 'Ingresando...') : t('Entrar', 'Ingresar')}</span>
           </button>
         </form>
 
         <p className="text-xs text-center text-[#8C847B]">
-          Sem cadastro público. Os usuários são gerenciados manualmente no painel do Supabase.
+          {t(
+            'Sem cadastro público. Os usuários são gerenciados manualmente no painel do Supabase.',
+            'Sin registro público. Los usuarios se gestionan manualmente en el panel de Supabase.'
+          )}
         </p>
       </div>
     </div>

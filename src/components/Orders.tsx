@@ -1,6 +1,7 @@
 import { CalendarPlus, MessageCircle, Package, RefreshCw, ShieldAlert, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatBRL, formatQty } from '../lib/calc';
+import { useI18n, type Language } from '../lib/i18n';
 import { fetchOrders, updateOrderStatus } from '../lib/supabaseClient';
 import { phonesMatch } from '../lib/supabaseModules';
 import type { Customer, OrderRecord, OrderStatus, SupabaseConfig } from '../types';
@@ -16,20 +17,26 @@ interface OrdersProps {
 type PeriodFilter = 'today' | '7d' | '30d' | 'all';
 type StatusFilter = 'all' | OrderStatus;
 
-const STATUS_LABELS: Record<OrderStatus, string> = {
-  pendiente: 'Pendiente',
-  confirmado: 'Confirmado',
-  entregado: 'Entregado',
-  cancelado: 'Cancelado',
-};
+function getStatusLabel(status: OrderStatus, lang: Language): string {
+  switch (status) {
+    case 'pendiente':
+      return lang === 'es' ? 'Pendiente' : 'Pendente';
+    case 'confirmado':
+      return 'Confirmado';
+    case 'entregado':
+      return lang === 'es' ? 'Entregado' : 'Entregue';
+    case 'cancelado':
+      return 'Cancelado';
+  }
+}
 
 const STATUS_OPTIONS: OrderStatus[] = ['pendiente', 'confirmado', 'entregado', 'cancelado'];
 
-function formatOrderDateTime(iso: string): string {
+function formatOrderDateTime(iso: string, lang: Language): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('pt-BR', {
+  return d.toLocaleString(lang === 'es' ? 'es' : 'pt-BR', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -45,11 +52,14 @@ function formatChannelLabel(raw: string): string {
   return raw || '—';
 }
 
-function buildWhatsAppUrl(order: OrderRecord): string | null {
+function buildWhatsAppUrl(order: OrderRecord, lang: Language): string | null {
   const digits = order.customerPhone.replace(/\D/g, '');
   if (!digits) return null;
+  const statusLabel = getStatusLabel(order.status, lang);
   const text = encodeURIComponent(
-    `Olá ${order.customerName}! Sobre seu pedido #${order.id} na Flor de Baunilha (status atual: ${order.status}).`
+    lang === 'es'
+      ? `¡Hola ${order.customerName}! Sobre tu pedido #${order.id} en Flor de Baunilha (estado actual: ${statusLabel}).`
+      : `Olá ${order.customerName}! Sobre seu pedido #${order.id} na Flor de Baunilha (status atual: ${statusLabel}).`
   );
   return `https://wa.me/${digits}?text=${text}`;
 }
@@ -87,6 +97,7 @@ export function Orders({
   onScheduleOrder,
   onLaunchRevenue,
 }: OrdersProps) {
+  const { t, lang } = useI18n();
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -109,14 +120,14 @@ export function Orders({
       } else {
         setOrders(res.orders);
         if (manual) {
-          onNotify('Lista de pedidos atualizada.');
+          onNotify(t('Lista de pedidos atualizada.', 'Lista de pedidos actualizada.'));
         }
       }
 
       setLoading(false);
       setRefreshing(false);
     },
-    [supabaseConfig, onNotify]
+    [supabaseConfig, onNotify, t]
   );
 
   useEffect(() => {
@@ -136,9 +147,20 @@ export function Orders({
       setOrders((prev) =>
         prev.map((o) => (o.id === order.id ? { ...o, status: prevStatus } : o))
       );
-      onNotify(`Não foi possível atualizar o status: ${res.error}`);
+      onNotify(
+        t(
+          `Não foi possível atualizar o status: ${res.error}`,
+          `No se pudo actualizar el estado: ${res.error}`
+        )
+      );
     } else {
-      onNotify(`Pedido #${order.id} atualizado para "${nextStatus}".`);
+      const label = getStatusLabel(nextStatus, lang);
+      onNotify(
+        t(
+          `Pedido #${order.id} atualizado para "${label}".`,
+          `Pedido #${order.id} actualizado a "${label}".`
+        )
+      );
     }
     setUpdatingId(null);
   };
@@ -229,10 +251,13 @@ export function Orders({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl sm:text-[34px] font-semibold tracking-tight text-[#1F1B18] leading-tight">
-            Pedidos
+            {t('Pedidos', 'Pedidos')}
           </h1>
           <p className="mt-1.5 text-sm text-[#6B645C]">
-            Acompanhamento em tempo real dos pedidos recebidos pelo WhatsApp e Mercado Pago.
+            {t(
+              'Acompanhamento em tempo real dos pedidos recebidos pelo WhatsApp e Mercado Pago.',
+              'Seguimiento en tiempo real de los pedidos recibidos por WhatsApp y Mercado Pago.'
+            )}
           </p>
         </div>
 
@@ -243,7 +268,7 @@ export function Orders({
           className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-[#1F1B18] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
         >
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          <span>{refreshing ? 'Atualizando...' : 'Atualizar'}</span>
+          <span>{refreshing ? t('Atualizando...', 'Actualizando...') : t('Atualizar', 'Actualizar')}</span>
         </button>
       </div>
 
@@ -253,7 +278,7 @@ export function Orders({
           <ShieldAlert className="w-6 h-6 text-[#9A6B25] shrink-0 mt-0.5" />
           <div className="space-y-2">
             <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-              Não foi possível acessar os pedidos
+              {t('Não foi possível acessar os pedidos', 'No se pudo acceder a los pedidos')}
             </h2>
             <p className="text-sm text-[#6B645C] leading-relaxed">{error}</p>
             <button
@@ -262,7 +287,7 @@ export function Orders({
               className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#5C2A35] bg-[#F6EEF0] hover:bg-[#ECDDE1] rounded-md transition-colors cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>Tentar novamente</span>
+              <span>{t('Tentar novamente', 'Intentar de nuevo')}</span>
             </button>
           </div>
         </div>
@@ -270,47 +295,59 @@ export function Orders({
         <>
           {/* Summary KPI Strip */}
           <section
-            aria-label="Resumo de pedidos"
+            aria-label={t('Resumo de pedidos', 'Resumen de pedidos')}
             className="bg-white border border-[#E6E2DB] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 lg:divide-x divide-[#E6E2DB]"
           >
             <div className="p-5 sm:p-6">
-              <div className="text-xs font-medium text-[#6B645C]">Hoje</div>
+              <div className="text-xs font-medium text-[#6B645C]">{t('Hoje', 'Hoy')}</div>
               <div className="mt-2 font-mono text-2xl font-semibold text-[#1F1B18] tabular-nums">
                 {formatBRL(summary.todayRevenue)}
               </div>
               <div className="mt-1 text-xs text-[#8C847B]">
-                {summary.todayCount} {summary.todayCount === 1 ? 'pedido' : 'pedidos'} não cancelados
+                {summary.todayCount}{' '}
+                {summary.todayCount === 1
+                  ? t('pedido não cancelado', 'pedido no cancelado')
+                  : t('pedidos não cancelados', 'pedidos no cancelados')}
               </div>
             </div>
 
             <div className="p-5 sm:p-6">
-              <div className="text-xs font-medium text-[#6B645C]">Este mês</div>
+              <div className="text-xs font-medium text-[#6B645C]">{t('Este mês', 'Este mes')}</div>
               <div className="mt-2 font-mono text-2xl font-semibold text-[#1E6F4C] tabular-nums">
                 {formatBRL(summary.monthRevenue)}
               </div>
               <div className="mt-1 text-xs text-[#8C847B]">
-                {summary.monthCount} {summary.monthCount === 1 ? 'pedido' : 'pedidos'} não cancelados
+                {summary.monthCount}{' '}
+                {summary.monthCount === 1
+                  ? t('pedido não cancelado', 'pedido no cancelado')
+                  : t('pedidos não cancelados', 'pedidos no cancelados')}
               </div>
             </div>
 
             <div className="p-5 sm:p-6 border-t lg:border-t-0 border-[#E6E2DB]">
-              <div className="text-xs font-medium text-[#6B645C]">Ticket médio (período)</div>
+              <div className="text-xs font-medium text-[#6B645C]">
+                {t('Ticket médio (período)', 'Ticket promedio (período)')}
+              </div>
               <div className="mt-2 font-mono text-2xl font-semibold text-[#1F1B18] tabular-nums">
                 {formatBRL(summary.averageTicket)}
               </div>
               <div className="mt-1 text-xs text-[#8C847B]">
-                Base: {summary.activePeriodCount}{' '}
-                {summary.activePeriodCount === 1 ? 'pedido ativo' : 'pedidos ativos'}
+                {t('Base:', 'Base:')} {summary.activePeriodCount}{' '}
+                {summary.activePeriodCount === 1
+                  ? t('pedido ativo', 'pedido activo')
+                  : t('pedidos ativos', 'pedidos activos')}
               </div>
             </div>
 
             <div className="p-5 sm:p-6 border-t lg:border-t-0 border-[#E6E2DB]">
-              <div className="text-xs font-medium text-[#6B645C]">Cancelados (período)</div>
+              <div className="text-xs font-medium text-[#6B645C]">
+                {t('Cancelados (período)', 'Cancelados (período)')}
+              </div>
               <div className="mt-2 font-mono text-2xl font-semibold text-[#6B645C] tabular-nums">
                 {summary.canceledPeriodCount}
               </div>
               <div className="mt-1 text-xs text-[#8C847B]">
-                Excluídos do faturamento
+                {t('Excluídos do faturamento', 'Excluidos de la facturación')}
               </div>
             </div>
           </section>
@@ -319,15 +356,15 @@ export function Orders({
           {summary.topProducts.length > 0 && (
             <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-3">
               <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-                Produtos mais vendidos no período
+                {t('Produtos mais vendidos no período', 'Productos más vendidos en el período')}
               </h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm border-collapse">
                   <thead>
                     <tr className="border-b border-[#E6E2DB] text-xs font-medium text-[#6B645C]">
-                      <th className="py-2 text-left">Produto</th>
-                      <th className="py-2 text-right">Qtd. vendida</th>
-                      <th className="py-2 text-right">Subtotal informado</th>
+                      <th className="py-2 text-left">{t('Produto', 'Producto')}</th>
+                      <th className="py-2 text-right">{t('Qtd. vendida', 'Cant. vendida')}</th>
+                      <th className="py-2 text-right">{t('Subtotal informado', 'Subtotal informado')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6E2DB]">
@@ -353,14 +390,14 @@ export function Orders({
             <div
               className="inline-flex items-center p-1 bg-[#F3F0EB] rounded-md self-start overflow-x-auto max-w-full"
               role="tablist"
-              aria-label="Filtrar por período"
+              aria-label={t('Filtrar por período', 'Filtrar por período')}
             >
               {(
                 [
-                  { id: 'today', label: 'Hoje' },
-                  { id: '7d', label: '7 dias' },
-                  { id: '30d', label: '30 dias' },
-                  { id: 'all', label: 'Todos' },
+                  { id: 'today', label: t('Hoje', 'Hoy') },
+                  { id: '7d', label: t('7 dias', '7 días') },
+                  { id: '30d', label: t('30 dias', '30 días') },
+                  { id: 'all', label: t('Todos', 'Todos') },
                 ] as { id: PeriodFilter; label: string }[]
               ).map((tab) => (
                 <button
@@ -383,15 +420,15 @@ export function Orders({
             <div
               className="inline-flex items-center p-1 bg-[#F3F0EB] rounded-md self-start overflow-x-auto max-w-full"
               role="tablist"
-              aria-label="Filtrar por status"
+              aria-label={t('Filtrar por status', 'Filtrar por estado')}
             >
               {(
                 [
-                  { id: 'all', label: 'Todos os status' },
-                  { id: 'pendiente', label: 'Pendiente' },
-                  { id: 'confirmado', label: 'Confirmado' },
-                  { id: 'entregado', label: 'Entregado' },
-                  { id: 'cancelado', label: 'Cancelado' },
+                  { id: 'all', label: t('Todos os status', 'Todos los estados') },
+                  { id: 'pendiente', label: getStatusLabel('pendiente', lang) },
+                  { id: 'confirmado', label: getStatusLabel('confirmado', lang) },
+                  { id: 'entregado', label: getStatusLabel('entregado', lang) },
+                  { id: 'cancelado', label: getStatusLabel('cancelado', lang) },
                 ] as { id: StatusFilter; label: string }[]
               ).map((tab) => (
                 <button
@@ -416,20 +453,29 @@ export function Orders({
           {loading ? (
             <div className="bg-white border border-[#E6E2DB] rounded-lg p-10 text-center text-sm text-[#6B645C]">
               <RefreshCw className="w-5 h-5 animate-spin text-[#5C2A35] mx-auto mb-2" />
-              Carregando pedidos...
+              {t('Carregando pedidos...', 'Cargando pedidos...')}
             </div>
           ) : visibleOrders.length === 0 ? (
             <div className="bg-white border border-[#E6E2DB] rounded-lg px-6 py-16 text-center">
               <Package className="w-8 h-8 text-[#8C847B] mx-auto" />
               <h2 className="mt-3 font-display text-xl font-medium text-[#1F1B18]">
                 {orders.length === 0
-                  ? 'Nenhum pedido registrado ainda'
-                  : 'Nenhum pedido encontrado para este filtro'}
+                  ? t('Nenhum pedido registrado ainda', 'Aún no hay pedidos registrados')
+                  : t(
+                      'Nenhum pedido encontrado para este filtro',
+                      'No se encontraron pedidos para este filtro'
+                    )}
               </h2>
               <p className="mt-1 text-sm text-[#6B645C]">
                 {orders.length === 0
-                  ? 'Quando novos pedidos forem salvos na tabela "pedidos" do Supabase, eles aparecerão aqui automaticamente.'
-                  : 'Tente alterar o período ou o status selecionado.'}
+                  ? t(
+                      'Quando novos pedidos forem salvos na tabela "pedidos" do Supabase, eles aparecerão aqui automaticamente.',
+                      'Cuando se guarden nuevos pedidos en la tabla "pedidos" de Supabase, aparecerán aquí automáticamente.'
+                    )
+                  : t(
+                      'Tente alterar o período ou o status selecionado.',
+                      'Intenta cambiar el período o el estado seleccionado.'
+                    )}
               </p>
             </div>
           ) : (
@@ -438,18 +484,18 @@ export function Orders({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-[#E6E2DB] bg-[#FAF9F7] text-xs font-medium text-[#6B645C]">
-                      <th className="py-3 px-4">Data / hora</th>
-                      <th className="py-3 px-3">Cliente</th>
-                      <th className="py-3 px-3">Itens</th>
-                      <th className="py-3 px-3 text-right">Total</th>
-                      <th className="py-3 px-3">Canal / Pagto.</th>
-                      <th className="py-3 px-3">Status</th>
-                      <th className="py-3 px-4 text-right">Ações</th>
+                      <th className="py-3 px-4">{t('Data / hora', 'Fecha / hora')}</th>
+                      <th className="py-3 px-3">{t('Cliente', 'Cliente')}</th>
+                      <th className="py-3 px-3">{t('Itens', 'Artículos')}</th>
+                      <th className="py-3 px-3 text-right">{t('Total', 'Total')}</th>
+                      <th className="py-3 px-3">{t('Canal / Pagto.', 'Canal / Pago')}</th>
+                      <th className="py-3 px-3">{t('Status', 'Estado')}</th>
+                      <th className="py-3 px-4 text-right">{t('Ações', 'Acciones')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6E2DB] text-sm align-top">
                     {visibleOrders.map((order) => {
-                      const waUrl = buildWhatsAppUrl(order);
+                      const waUrl = buildWhatsAppUrl(order, lang);
                       const isUpdating = updatingId === order.id;
                       const matchedCustomer = order.customerPhone
                         ? customers.find((c) => phonesMatch(c.phone, order.customerPhone)) ?? null
@@ -459,7 +505,7 @@ export function Orders({
                         <tr key={String(order.id)} className="hover:bg-[#FAF9F7]/70 transition-colors">
                           <td className="py-3.5 px-4 whitespace-nowrap">
                             <div className="font-mono text-xs tabular-nums text-[#1F1B18]">
-                              {formatOrderDateTime(order.createdAt)}
+                              {formatOrderDateTime(order.createdAt, lang)}
                             </div>
                             <div className="text-[11px] font-mono text-[#8C847B] mt-0.5">
                               #{String(order.id)}
@@ -474,11 +520,11 @@ export function Orders({
                               matchedCustomer.name.trim().toLowerCase() !==
                                 order.customerName.trim().toLowerCase() && (
                                 <div className="text-[11px] text-[#8C847B]">
-                                  No pedido: {order.customerName}
+                                  {t('No pedido:', 'En el pedido:')} {order.customerName}
                                 </div>
                               )}
                             <div className="text-xs font-mono text-[#6B645C] mt-0.5">
-                              {order.customerPhone || 'Sem telefone'}
+                              {order.customerPhone || t('Sem telefone', 'Sin teléfono')}
                             </div>
                           </td>
 
@@ -514,7 +560,7 @@ export function Orders({
 
                           <td className="py-3.5 px-3 whitespace-nowrap">
                             <select
-                              aria-label={`Status do pedido #${order.id}`}
+                              aria-label={t(`Status do pedido #${order.id}`, `Estado del pedido #${order.id}`)}
                               value={order.status}
                               disabled={isUpdating}
                               onChange={(e) =>
@@ -526,7 +572,7 @@ export function Orders({
                             >
                               {STATUS_OPTIONS.map((st) => (
                                 <option key={st} value={st}>
-                                  {STATUS_LABELS[st]}
+                                  {getStatusLabel(st, lang)}
                                 </option>
                               ))}
                             </select>
@@ -538,11 +584,11 @@ export function Orders({
                                 <button
                                   type="button"
                                   onClick={() => onScheduleOrder(order, matchedCustomer)}
-                                  title="Criar encomenda na Agenda"
+                                  title={t('Criar encomenda na Agenda', 'Crear encargo en la Agenda')}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#5C2A35] bg-[#F6EEF0] hover:bg-[#ECDDE1] rounded-md transition-colors cursor-pointer"
                                 >
                                   <CalendarPlus className="w-3.5 h-3.5" />
-                                  <span>Agendar</span>
+                                  <span>{t('Agendar', 'Agendar')}</span>
                                 </button>
                               )}
 
@@ -550,11 +596,11 @@ export function Orders({
                                 <button
                                   type="button"
                                   onClick={() => onLaunchRevenue(order, matchedCustomer)}
-                                  title="Lançar receita no Financeiro"
+                                  title={t('Lançar receita no Financeiro', 'Registrar ingreso en Finanzas')}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#1F1B18] bg-[#F3F0EB] hover:bg-[#E6E2DB] rounded-md transition-colors cursor-pointer"
                                 >
                                   <Wallet className="w-3.5 h-3.5" />
-                                  <span>Lançar receita</span>
+                                  <span>{t('Lançar receita', 'Registrar ingreso')}</span>
                                 </button>
                               )}
 

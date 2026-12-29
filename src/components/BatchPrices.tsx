@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2, RefreshCw, RotateCcw, Save, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatBRL, getBaseUnitLabel, toBaseUnitQty } from '../lib/calc';
+import { useI18n } from '../lib/i18n';
 import type { BatchPriceChange, Ingredient, IngredientCategory, Unit } from '../types';
 
 interface BatchPricesProps {
@@ -60,6 +61,7 @@ function getPreviewUnitCost(qtyRaw: string, unit: Unit, priceRaw: string): strin
 }
 
 export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
+  const { t, lang } = useI18n();
   const [category, setCategory] = useState<IngredientCategory>('ingrediente');
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState<Record<string, DraftRow>>({});
@@ -91,8 +93,8 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
         }
         return true;
       })
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  }, [ingredients, category, search]);
+      .sort((a, b) => a.name.localeCompare(b.name, lang === 'es' ? 'es' : 'pt-BR'));
+  }, [ingredients, category, search, lang]);
 
   const dirtyChanges = useMemo(() => {
     const mapById = new Map(ingredients.map((i) => [i.id, i]));
@@ -142,17 +144,32 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
     for (const { item, draft } of dirtyChanges) {
       const trimmedName = draft.name.trim();
       if (!trimmedName) {
-        setErrorMsg('Todos os itens alterados precisam ter um nome.');
+        setErrorMsg(
+          t(
+            'Todos os itens alterados precisam ter um nome.',
+            'Todos los artículos modificados deben tener un nombre.'
+          )
+        );
         return;
       }
       const qty = parseLocaleNumber(draft.packageQty);
       if (!Number.isFinite(qty) || qty <= 0) {
-        setErrorMsg(`Quantidade inválida para "${trimmedName}". Use um valor maior que zero.`);
+        setErrorMsg(
+          t(
+            `Quantidade inválida para "${trimmedName}". Use um valor maior que zero.`,
+            `Cantidad inválida para "${trimmedName}". Usa un valor mayor que cero.`
+          )
+        );
         return;
       }
       const price = parseLocaleNumber(draft.packagePrice);
       if (!Number.isFinite(price) || price < 0) {
-        setErrorMsg(`Preço inválido para "${trimmedName}". O valor não pode ser negativo.`);
+        setErrorMsg(
+          t(
+            `Preço inválido para "${trimmedName}". O valor não pode ser negativo.`,
+            `Precio inválido para "${trimmedName}". El valor no puede ser negativo.`
+          )
+        );
         return;
       }
 
@@ -181,7 +198,7 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
 
     if (!res.ok) {
       // Preserva todos os rascunhos digitados pelo usuário em caso de falha
-      setErrorMsg(res.error || 'Não foi possível salvar as alterações.');
+      setErrorMsg(res.error || t('Não foi possível salvar as alterações.', 'No se pudieron guardar los cambios.'));
       return;
     }
 
@@ -198,8 +215,14 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
 
     setSuccessMsg(
       priceHistoryCount > 0
-        ? `${payload.length} ${payload.length === 1 ? 'item salvo' : 'itens salvos'} (${priceHistoryCount} ${priceHistoryCount === 1 ? 'preço registrado' : 'preços registrados'} no histórico).`
-        : `${payload.length} ${payload.length === 1 ? 'item salvo' : 'itens salvos'}.`
+        ? t(
+            `${payload.length} ${payload.length === 1 ? 'item salvo' : 'itens salvos'} (${priceHistoryCount} ${priceHistoryCount === 1 ? 'preço registrado' : 'preços registrados'} no histórico).`,
+            `${payload.length} ${payload.length === 1 ? 'artículo guardado' : 'artículos guardados'} (${priceHistoryCount} ${priceHistoryCount === 1 ? 'precio registrado' : 'precios registrados'} en el historial).`
+          )
+        : t(
+            `${payload.length} ${payload.length === 1 ? 'item salvo' : 'itens salvos'}.`,
+            `${payload.length} ${payload.length === 1 ? 'artículo guardado' : 'artículos guardados'}.`
+          )
     );
   };
 
@@ -218,7 +241,7 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
                   : 'text-[#6B645C] hover:text-[#1F1B18]'
               }`}
             >
-              Ingredientes ({activeIngredientsCount})
+              {t('Ingredientes', 'Ingredientes')} ({activeIngredientsCount})
             </button>
             <button
               type="button"
@@ -229,7 +252,7 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
                   : 'text-[#6B645C] hover:text-[#1F1B18]'
               }`}
             >
-              Embalagens ({activePackagingCount})
+              {t('Embalagens', 'Embalajes')} ({activePackagingCount})
             </button>
           </div>
 
@@ -239,7 +262,7 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por nome..."
+              placeholder={t('Buscar por nome...', 'Buscar por nombre...')}
               className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18] placeholder:text-[#8C847B]"
             />
           </div>
@@ -249,7 +272,10 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
           {dirtyChanges.length > 0 && (
             <>
               <span className="text-xs font-medium text-[#5C2A35] mr-1">
-                {dirtyChanges.length} {dirtyChanges.length === 1 ? 'alteração pendente' : 'alterações pendentes'}
+                {dirtyChanges.length}{' '}
+                {dirtyChanges.length === 1
+                  ? t('alteração pendente', 'cambio pendiente')
+                  : t('alterações pendentes', 'cambios pendientes')}
               </span>
               <button
                 type="button"
@@ -258,7 +284,7 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-[#6B645C] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Descartar</span>
+                <span>{t('Descartar', 'Descartar')}</span>
               </button>
             </>
           )}
@@ -270,7 +296,7 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
             className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:bg-[#C9C1BA] disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap cursor-pointer"
           >
             {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            <span>{saving ? 'Salvando...' : 'Salvar alterações'}</span>
+            <span>{saving ? t('Salvando...', 'Guardando...') : t('Salvar alterações', 'Guardar cambios')}</span>
           </button>
         </div>
       </div>
@@ -297,7 +323,15 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
       )}
 
       <p className="text-xs text-[#6B645C]">
-        Edite diretamente nas células abaixo e clique em <strong>Salvar alterações</strong>. Apenas os itens alterados são enviados ao banco, e toda mudança de preço é registrada no histórico.
+        {lang === 'es' ? (
+          <>
+            Edita directamente en las celdas de abajo y haz clic en <strong>Guardar cambios</strong>. Solo se envían los artículos modificados a la base y todo cambio de precio queda registrado en el historial.
+          </>
+        ) : (
+          <>
+            Edite diretamente nas células abaixo e clique em <strong>Salvar alterações</strong>. Apenas os itens alterados são enviados ao banco, e toda mudança de preço é registrada no histórico.
+          </>
+        )}
       </p>
 
       {/* Editable Grid Table */}
@@ -306,19 +340,19 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
           <table className="w-full text-left border-collapse min-w-[760px]">
             <thead>
               <tr className="border-b border-[#E6E2DB] bg-[#FAF9F7] text-xs font-medium text-[#6B645C]">
-                <th className="py-3 px-3 w-[28%]">Nome</th>
-                <th className="py-3 px-2 w-[10%]">Unidade</th>
-                <th className="py-3 px-2 text-right w-[12%]">Qtd. pacote</th>
-                <th className="py-3 px-2 text-right w-[13%]">Preço (R$)</th>
-                <th className="py-3 px-2 text-right w-[13%]">Custo base</th>
-                <th className="py-3 px-3 w-[24%]">Fornecedor</th>
+                <th className="py-3 px-3 w-[28%]">{t('Nome', 'Nombre')}</th>
+                <th className="py-3 px-2 w-[10%]">{t('Unidade', 'Unidad')}</th>
+                <th className="py-3 px-2 text-right w-[12%]">{t('Qtd. pacote', 'Cant. paquete')}</th>
+                <th className="py-3 px-2 text-right w-[13%]">{t('Preço (R$)', 'Precio (R$)')}</th>
+                <th className="py-3 px-2 text-right w-[13%]">{t('Custo base', 'Costo base')}</th>
+                <th className="py-3 px-3 w-[24%]">{t('Fornecedor', 'Proveedor')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E6E2DB] text-sm">
               {visibleItems.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 px-4 text-center text-[#6B645C]">
-                    Nenhum item ativo encontrado.
+                    {t('Nenhum item ativo encontrado.', 'No se encontraron artículos activos.')}
                   </td>
                 </tr>
               ) : (
@@ -342,12 +376,12 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
                             type="text"
                             value={rowDraft.name}
                             onChange={(e) => updateCell(item, 'name', e.target.value)}
-                            aria-label={`Nome de ${item.name}`}
+                            aria-label={t(`Nome de ${item.name}`, `Nombre de ${item.name}`)}
                             className="w-full h-9 px-2.5 text-sm bg-white border border-[#E6E2DB] focus:border-[#5C2A35] focus:outline-none rounded-md text-[#1F1B18]"
                           />
                           {dirty && (
                             <span className="text-[11px] font-medium text-[#5C2A35] pl-0.5">
-                              Alterado
+                              {t('Alterado', 'Modificado')}
                             </span>
                           )}
                         </div>
@@ -359,7 +393,7 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
                           onChange={(e) =>
                             updateCell(item, 'packageUnit', e.target.value as Unit)
                           }
-                          aria-label={`Unidade de ${item.name}`}
+                          aria-label={t(`Unidade de ${item.name}`, `Unidad de ${item.name}`)}
                           className="w-full h-9 px-2 text-sm bg-white border border-[#E6E2DB] focus:border-[#5C2A35] focus:outline-none rounded-md text-[#1F1B18]"
                         >
                           {UNIT_OPTIONS.map((u) => (
@@ -377,7 +411,7 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
                           step="any"
                           value={rowDraft.packageQty}
                           onChange={(e) => updateCell(item, 'packageQty', e.target.value)}
-                          aria-label={`Quantidade da embalagem de ${item.name}`}
+                          aria-label={t(`Quantidade da embalagem de ${item.name}`, `Cantidad del paquete de ${item.name}`)}
                           className="w-full h-9 px-2.5 text-right text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] focus:border-[#5C2A35] focus:outline-none rounded-md text-[#1F1B18]"
                         />
                       </td>
@@ -389,7 +423,7 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
                           step="0.01"
                           value={rowDraft.packagePrice}
                           onChange={(e) => updateCell(item, 'packagePrice', e.target.value)}
-                          aria-label={`Preço de ${item.name}`}
+                          aria-label={t(`Preço de ${item.name}`, `Precio de ${item.name}`)}
                           className="w-full h-9 px-2.5 text-right text-sm font-mono tabular-nums font-medium bg-white border border-[#E6E2DB] focus:border-[#5C2A35] focus:outline-none rounded-md text-[#1F1B18]"
                         />
                       </td>
@@ -404,7 +438,7 @@ export function BatchPrices({ ingredients, onSaveBatch }: BatchPricesProps) {
                           value={rowDraft.supplier}
                           onChange={(e) => updateCell(item, 'supplier', e.target.value)}
                           placeholder="—"
-                          aria-label={`Fornecedor de ${item.name}`}
+                          aria-label={t(`Fornecedor de ${item.name}`, `Proveedor de ${item.name}`)}
                           className="w-full h-9 px-2.5 text-sm bg-white border border-[#E6E2DB] focus:border-[#5C2A35] focus:outline-none rounded-md text-[#1F1B18] placeholder:text-[#A9A29A]"
                         />
                       </td>

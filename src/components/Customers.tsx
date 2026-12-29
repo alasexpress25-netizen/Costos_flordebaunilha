@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { formatBRL, formatDateBR, formatQty } from '../lib/calc';
+import { useI18n } from '../lib/i18n';
 import { fetchOrders } from '../lib/supabaseClient';
 import { normalizePhoneDigits, phonesMatch } from '../lib/supabaseModules';
 import type { Customer, OrderRecord, SupabaseConfig } from '../types';
@@ -40,6 +41,7 @@ export function Customers({
   onSaveCustomer,
   onDeleteCustomer,
 }: CustomersProps) {
+  const { t, lang } = useI18n();
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -82,8 +84,8 @@ export function Customers({
         if (qDigits && normalizePhoneDigits(c.phone).includes(qDigits)) return true;
         return false;
       })
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  }, [customers, search]);
+      .sort((a, b) => a.name.localeCompare(b.name, lang === 'es' ? 'es' : 'pt-BR'));
+  }, [customers, search, lang]);
 
   const statsByCustomer = useMemo(() => {
     const map = new Map<
@@ -141,7 +143,7 @@ export function Customers({
     e.preventDefault();
     if (saving) return;
     if (!name.trim()) {
-      setFormError('Informe o nome do cliente.');
+      setFormError(t('Informe o nome do cliente.', 'Ingresa el nombre del cliente.'));
       return;
     }
     setFormError(null);
@@ -155,7 +157,7 @@ export function Customers({
     });
     setSaving(false);
     if (!res.ok) {
-      setFormError(res.error || 'Não foi possível salvar o cliente.');
+      setFormError(res.error || t('Não foi possível salvar o cliente.', 'No se pudo guardar el cliente.'));
       return;
     }
     setFormOpen(false);
@@ -164,7 +166,8 @@ export function Customers({
   const waUrl = (c: Customer) => {
     const digits = normalizePhoneDigits(c.phone);
     if (!digits) return null;
-    return `https://wa.me/${digits}?text=${encodeURIComponent(`Olá ${c.name}!`)}`;
+    const greeting = t(`Olá ${c.name}!`, `¡Hola ${c.name}!`);
+    return `https://wa.me/${digits}?text=${encodeURIComponent(greeting)}`;
   };
 
   return (
@@ -172,10 +175,13 @@ export function Customers({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#1F1B18]">
-            Clientes
+            {t('Clientes', 'Clientes')}
           </h1>
           <p className="mt-1 text-sm text-[#6B645C]">
-            Cadastro de clientes com histórico automático dos pedidos vinculados pelo telefone.
+            {t(
+              'Cadastro de clientes com histórico automático dos pedidos vinculados pelo telefone.',
+              'Registro de clientes con historial automático de pedidos vinculados por teléfono.'
+            )}
           </p>
         </div>
 
@@ -187,7 +193,7 @@ export function Customers({
             className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-[#1F1B18] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md transition-colors disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span>Atualizar</span>
+            <span>{t('Atualizar', 'Actualizar')}</span>
           </button>
           <button
             type="button"
@@ -196,21 +202,28 @@ export function Customers({
             className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Novo cliente</span>
+            <span>{t('Novo cliente', 'Nuevo cliente')}</span>
           </button>
         </div>
       </div>
 
       {!tablesReady && (
         <div className="px-4 py-3 bg-[#FBF4E7] border border-[#E6D0A7] rounded-md text-sm text-[#7A5318]">
-          As tabelas dos novos módulos ainda não foram criadas no Supabase. Execute{' '}
-          <code className="font-mono text-xs">supabase/modulos.sql</code> no SQL Editor.
+          {t(
+            'As tabelas dos novos módulos ainda não foram criadas no Supabase. Execute ',
+            'Las tablas de los nuevos módulos aún no se crearon en Supabase. Ejecuta '
+          )}
+          <code className="font-mono text-xs">supabase/modulos.sql</code>
+          {t(' no SQL Editor.', ' en el SQL Editor.')}
         </div>
       )}
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="text-xs text-[#6B645C]">
-          {customers.length} {customers.length === 1 ? 'cliente cadastrado' : 'clientes cadastrados'}
+          {customers.length}{' '}
+          {customers.length === 1
+            ? t('cliente cadastrado', 'cliente registrado')
+            : t('clientes cadastrados', 'clientes registrados')}
         </div>
         <div className="relative w-full sm:w-80">
           <Search className="w-4 h-4 text-[#8C847B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -218,7 +231,10 @@ export function Customers({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por nome, telefone ou endereço..."
+            placeholder={t(
+              'Buscar por nome, telefone ou endereço...',
+              'Buscar por nombre, teléfono o dirección...'
+            )}
             className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18] placeholder:text-[#8C847B]"
           />
         </div>
@@ -230,11 +246,16 @@ export function Customers({
           {filtered.length === 0 ? (
             <div className="py-14 px-4 text-center space-y-2">
               <Users className="w-7 h-7 text-[#8C847B] mx-auto" />
-              <p className="text-sm font-medium text-[#1F1B18]">Nenhum cliente encontrado.</p>
+              <p className="text-sm font-medium text-[#1F1B18]">
+                {t('Nenhum cliente encontrado.', 'No se encontraron clientes.')}
+              </p>
               <p className="text-xs text-[#6B645C]">
                 {customers.length === 0
-                  ? 'Clique em "Novo cliente" para cadastrar o primeiro contato.'
-                  : 'Tente ajustar o termo de busca.'}
+                  ? t(
+                      'Clique em "Novo cliente" para cadastrar o primeiro contato.',
+                      'Haz clic en "Nuevo cliente" para registrar el primer contacto.'
+                    )
+                  : t('Tente ajustar o termo de busca.', 'Intenta ajustar el término de búsqueda.')}
               </p>
             </div>
           ) : (
@@ -242,11 +263,11 @@ export function Customers({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#E6E2DB] bg-[#FAF9F7] text-xs font-medium text-[#6B645C]">
-                    <th className="py-3 px-4">Cliente</th>
-                    <th className="py-3 px-3">Telefone</th>
-                    <th className="py-3 px-3 text-right">Total gasto</th>
-                    <th className="py-3 px-3 text-right">Último pedido</th>
-                    <th className="py-3 px-4 text-right">Ações</th>
+                    <th className="py-3 px-4">{t('Cliente', 'Cliente')}</th>
+                    <th className="py-3 px-3">{t('Telefone', 'Teléfono')}</th>
+                    <th className="py-3 px-3 text-right">{t('Total gasto', 'Total gastado')}</th>
+                    <th className="py-3 px-3 text-right">{t('Último pedido', 'Último pedido')}</th>
+                    <th className="py-3 px-4 text-right">{t('Ações', 'Acciones')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E6E2DB] text-sm">
@@ -290,12 +311,12 @@ export function Customers({
                               onClick={() => setSelectedId(isSelected ? null : c.id)}
                               className="px-2 py-1 text-xs font-medium text-[#5C2A35] hover:bg-[#F6EEF0] rounded cursor-pointer"
                             >
-                              Histórico
+                              {t('Histórico', 'Historial')}
                             </button>
                             <button
                               type="button"
                               onClick={() => openEdit(c)}
-                              aria-label={`Editar ${c.name}`}
+                              aria-label={t(`Editar ${c.name}`, `Editar ${c.name}`)}
                               className="p-1.5 text-[#6B645C] hover:text-[#5C2A35] hover:bg-[#F6EEF0] rounded cursor-pointer"
                             >
                               <Pencil className="w-4 h-4" />
@@ -303,7 +324,7 @@ export function Customers({
                             <button
                               type="button"
                               onClick={() => onDeleteCustomer(c)}
-                              aria-label={`Excluir ${c.name}`}
+                              aria-label={t(`Excluir ${c.name}`, `Eliminar ${c.name}`)}
                               className="p-1.5 text-[#6B645C] hover:text-[#A83232] hover:bg-[#FBECEC] rounded cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -328,14 +349,14 @@ export function Customers({
                   {selectedCustomer.name}
                 </h2>
                 <p className="text-xs font-mono text-[#6B645C] mt-0.5">
-                  {selectedCustomer.phone || 'Sem telefone cadastrado'}
+                  {selectedCustomer.phone || t('Sem telefone cadastrado', 'Sin teléfono registrado')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedId(null)}
                 className="p-1 text-[#8C847B] hover:text-[#1F1B18] cursor-pointer"
-                aria-label="Fechar detalhes"
+                aria-label={t('Fechar detalhes', 'Cerrar detalles')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -345,12 +366,12 @@ export function Customers({
               <div className="space-y-2 text-xs text-[#6B645C]">
                 {selectedCustomer.address && (
                   <div>
-                    <strong className="text-[#1F1B18]">Endereço:</strong> {selectedCustomer.address}
+                    <strong className="text-[#1F1B18]">{t('Endereço:', 'Dirección:')}</strong> {selectedCustomer.address}
                   </div>
                 )}
                 {selectedCustomer.notes && (
                   <div>
-                    <strong className="text-[#1F1B18]">Observações:</strong> {selectedCustomer.notes}
+                    <strong className="text-[#1F1B18]">{t('Observações:', 'Observaciones:')}</strong> {selectedCustomer.notes}
                   </div>
                 )}
               </div>
@@ -374,19 +395,23 @@ export function Customers({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1F1B18] bg-[#F3F0EB] hover:bg-[#E6E2DB] rounded-md transition-colors cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5" />
-                <span>Editar</span>
+                <span>{t('Editar', 'Editar')}</span>
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#E6E2DB]">
               <div>
-                <div className="text-[11px] font-medium text-[#6B645C]">Total gasto</div>
+                <div className="text-[11px] font-medium text-[#6B645C]">
+                  {t('Total gasto', 'Total gastado')}
+                </div>
                 <div className="font-mono text-lg font-semibold text-[#1E6F4C] tabular-nums">
                   {formatBRL(selectedStats.totalSpent)}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] font-medium text-[#6B645C]">Último pedido</div>
+                <div className="text-[11px] font-medium text-[#6B645C]">
+                  {t('Último pedido', 'Último pedido')}
+                </div>
                 <div className="font-mono text-sm font-medium text-[#1F1B18] tabular-nums mt-0.5">
                   {selectedStats.lastOrderDate ? formatDateBR(selectedStats.lastOrderDate) : '—'}
                 </div>
@@ -395,17 +420,23 @@ export function Customers({
 
             <div className="pt-3 border-t border-[#E6E2DB] space-y-2">
               <div className="text-xs font-medium text-[#6B645C]">
-                Histórico de pedidos ({selectedStats.orders.length})
+                {t('Histórico de pedidos', 'Historial de pedidos')} ({selectedStats.orders.length})
               </div>
               {ordersLoading ? (
-                <p className="text-xs text-[#8C847B]">Carregando pedidos...</p>
+                <p className="text-xs text-[#8C847B]">{t('Carregando pedidos...', 'Cargando pedidos...')}</p>
               ) : !selectedCustomer.phone ? (
                 <p className="text-xs text-[#8C847B]">
-                  Cadastre o telefone deste cliente para vincular automaticamente seus pedidos.
+                  {t(
+                    'Cadastre o telefone deste cliente para vincular automaticamente seus pedidos.',
+                    'Registra el teléfono de este cliente para vincular automáticamente sus pedidos.'
+                  )}
                 </p>
               ) : selectedStats.orders.length === 0 ? (
                 <p className="text-xs text-[#8C847B]">
-                  Nenhum pedido encontrado com este telefone.
+                  {t(
+                    'Nenhum pedido encontrado com este telefone.',
+                    'No se encontraron pedidos con este teléfono.'
+                  )}
                 </p>
               ) : (
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -423,7 +454,7 @@ export function Customers({
                         </span>
                       </div>
                       <div className="text-[#6B645C]">
-                        Status: <span className="font-medium">{o.status}</span>
+                        {t('Status:', 'Estado:')} <span className="font-medium">{o.status}</span>
                       </div>
                       {o.items.length > 0 && (
                         <div className="text-[#8C847B]">
@@ -452,13 +483,13 @@ export function Customers({
           >
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-                {editingId ? 'Editar cliente' : 'Novo cliente'}
+                {editingId ? t('Editar cliente', 'Editar cliente') : t('Novo cliente', 'Nuevo cliente')}
               </h2>
               <button
                 type="button"
                 onClick={() => setFormOpen(false)}
                 className="p-1 text-[#8C847B] hover:text-[#1F1B18] cursor-pointer"
-                aria-label="Fechar"
+                aria-label={t('Fechar', 'Cerrar')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -473,45 +504,56 @@ export function Customers({
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#6B645C] mb-1">Nome *</label>
+                <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                  {t('Nome *', 'Nombre *')}
+                </label>
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex.: Maria Oliveira"
+                  placeholder={t('Ex.: Maria Oliveira', 'Ej.: María Oliveira')}
                   className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#6B645C] mb-1">Telefone</label>
+                <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                  {t('Telefone', 'Teléfono')}
+                </label>
                 <input
                   type="text"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Ex.: +55 11 99999-8888"
+                  placeholder={t('Ex.: +55 11 99999-8888', 'Ej.: +55 11 99999-8888')}
                   className="w-full h-10 px-3 text-sm font-mono bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#6B645C] mb-1">Endereço</label>
+                <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                  {t('Endereço', 'Dirección')}
+                </label>
                 <input
                   type="text"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Rua, número, bairro..."
+                  placeholder={t('Rua, número, bairro...', 'Calle, número, barrio...')}
                   className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#6B645C] mb-1">Observações</label>
+                <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                  {t('Observações', 'Observaciones')}
+                </label>
                 <textarea
                   rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Preferências, alergias, datas importantes..."
+                  placeholder={t(
+                    'Preferências, alergias, datas importantes...',
+                    'Preferencias, alergias, fechas importantes...'
+                  )}
                   className="w-full px-3 py-2 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
               </div>
@@ -523,14 +565,18 @@ export function Customers({
                 onClick={() => setFormOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-[#6B645C] hover:text-[#1F1B18] cursor-pointer"
               >
-                Cancelar
+                {t('Cancelar', 'Cancelar')}
               </button>
               <button
                 type="submit"
                 disabled={saving}
                 className="px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:opacity-60 rounded-md cursor-pointer"
               >
-                {saving ? 'Salvando...' : editingId ? 'Salvar alterações' : 'Cadastrar cliente'}
+                {saving
+                  ? t('Salvando...', 'Guardando...')
+                  : editingId
+                    ? t('Salvar alterações', 'Guardar cambios')
+                    : t('Cadastrar cliente', 'Registrar cliente')}
               </button>
             </div>
           </form>

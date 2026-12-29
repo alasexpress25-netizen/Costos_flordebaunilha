@@ -21,6 +21,7 @@ import {
   getRecipesUsingIngredient,
   toBaseUnitQty,
 } from '../lib/calc';
+import { useI18n } from '../lib/i18n';
 import { generateId } from '../lib/state';
 import { BatchPrices } from './BatchPrices';
 import type {
@@ -45,12 +46,12 @@ interface IngredientsProps {
   onSaveBatchPrices: (changes: BatchPriceChange[]) => Promise<{ ok: boolean; error: string | null }>;
 }
 
-const ALL_UNITS: { value: Unit; label: string }[] = [
-  { value: 'g', label: 'g (gramas)' },
-  { value: 'kg', label: 'kg (quilos)' },
-  { value: 'ml', label: 'ml (mililitros)' },
-  { value: 'L', label: 'L (litros)' },
-  { value: 'un', label: 'un (unidades)' },
+const ALL_UNITS: { value: Unit; pt: string; es: string }[] = [
+  { value: 'g', pt: 'g (gramas)', es: 'g (gramos)' },
+  { value: 'kg', pt: 'kg (quilos)', es: 'kg (kilos)' },
+  { value: 'ml', pt: 'ml (mililitros)', es: 'ml (mililitros)' },
+  { value: 'L', pt: 'L (litros)', es: 'L (litros)' },
+  { value: 'un', pt: 'un (unidades)', es: 'un (unidades)' },
 ];
 
 function createEmptyIngredient(defaultCategory: IngredientCategory = 'ingrediente'): Ingredient {
@@ -85,6 +86,7 @@ export function Ingredients({
   onDeleteIngredient,
   onSaveBatchPrices,
 }: IngredientsProps) {
+  const { t, lang } = useI18n();
   const [viewMode, setViewMode] = useState<'catalog' | 'batch'>('catalog');
   const [categoryFilter, setCategoryFilter] = useState<'all' | IngredientCategory>('all');
   const [search, setSearch] = useState('');
@@ -108,8 +110,8 @@ export function Ingredients({
         }
         return true;
       })
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  }, [data.ingredients, categoryFilter, search]);
+      .sort((a, b) => a.name.localeCompare(b.name, lang === 'es' ? 'es' : 'pt-BR'));
+  }, [data.ingredients, categoryFilter, search, lang]);
 
   const incompatibleWarning = useMemo(() => {
     if (!editing || editing.isNew || !editing.original) return null;
@@ -139,15 +141,20 @@ export function Ingredients({
     const { item, isNew, original } = editing;
 
     if (!item.name.trim()) {
-      setFormError('Informe o nome do item.');
+      setFormError(t('Informe o nome do item.', 'Ingresa el nombre del artículo.'));
       return;
     }
     if (item.packageQty <= 0) {
-      setFormError('A quantidade da embalagem deve ser maior que zero.');
+      setFormError(
+        t(
+          'A quantidade da embalagem deve ser maior que zero.',
+          'La cantidad del paquete debe ser mayor que cero.'
+        )
+      );
       return;
     }
     if (item.packagePrice < 0) {
-      setFormError('O preço não pode ser negativo.');
+      setFormError(t('O preço não pode ser negativo.', 'El precio no puede ser negativo.'));
       return;
     }
 
@@ -195,7 +202,7 @@ export function Ingredients({
 
     if (!result.ok) {
       // Keep the editing form open so user never loses typed changes
-      setFormError(result.error || 'Não foi possível salvar o item.');
+      setFormError(result.error || t('Não foi possível salvar o item.', 'No se pudo guardar el artículo.'));
       return;
     }
 
@@ -212,11 +219,11 @@ export function Ingredients({
       {onReturnToEditor && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-[#F6EEF0] border border-[#DFC6CC] rounded-md">
           <div className="text-sm text-[#5C2A35]">
-            Seu rascunho da receita{' '}
+            {t('Seu rascunho da receita', 'Tu borrador de la receta')}{' '}
             <strong className="font-semibold">
-              {returnToEditorLabel || 'em edição'}
+              {returnToEditorLabel || t('em edição', 'en edición')}
             </strong>{' '}
-            está preservado.
+            {t('está preservado.', 'está guardado.')}
           </div>
           <button
             type="button"
@@ -224,7 +231,7 @@ export function Ingredients({
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] rounded-md transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Voltar à receita</span>
+            <span>{t('Voltar à receita', 'Volver a la receta')}</span>
           </button>
         </div>
       )}
@@ -233,10 +240,13 @@ export function Ingredients({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#1F1B18]">
-            Ingredientes e Embalagens
+            {t('Ingredientes e Embalagens', 'Ingredientes y Embalajes')}
           </h1>
           <p className="mt-1 text-sm text-[#6B645C]">
-            Ao atualizar um preço, o anterior é salvo no histórico e você vê o impacto imediato em cada receita.
+            {t(
+              'Ao atualizar um preço, o anterior é salvo no histórico e você vê o impacto imediato em cada receita.',
+              'Al actualizar un precio, el anterior se guarda en el historial y ves el impacto inmediato en cada receta.'
+            )}
           </p>
         </div>
 
@@ -247,7 +257,7 @@ export function Ingredients({
               onClick={() => openNew('embalagem')}
               className="px-3.5 py-2 text-sm font-medium text-[#1F1B18] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md transition-colors whitespace-nowrap cursor-pointer"
             >
-              + Embalagem
+              {t('+ Embalagem', '+ Embalaje')}
             </button>
             <button
               type="button"
@@ -255,7 +265,7 @@ export function Ingredients({
               className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] rounded-md transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Novo ingrediente</span>
+              <span>{t('Novo ingrediente', 'Nuevo ingrediente')}</span>
             </button>
           </div>
         )}
@@ -273,7 +283,7 @@ export function Ingredients({
                 : 'border-transparent text-[#6B645C] hover:text-[#1F1B18]'
             }`}
           >
-            Cadastro
+            {t('Cadastro', 'Catálogo')}
           </button>
           <button
             type="button"
@@ -284,15 +294,24 @@ export function Ingredients({
                 : 'border-transparent text-[#6B645C] hover:text-[#1F1B18]'
             }`}
           >
-            Preços em lote
+            {t('Preços em lote', 'Precios en lote')}
           </button>
         </div>
       </div>
 
       {data.ingredients.some((i) => i.isExample) && (
         <div className="px-4 py-3 bg-[#FBF4E7] border border-[#E6D0A7] rounded-md text-xs sm:text-sm text-[#7A5318]">
-          Os fornecedores, datas e preços iniciais são{' '}
-          <strong>exemplos fictícios para testar</strong>. Atualize cada item com os valores pagos nas suas compras reais.
+          {lang === 'es' ? (
+            <>
+              Los proveedores, fechas y precios iniciales son{' '}
+              <strong>ejemplos ficticios para probar</strong>. Actualiza cada artículo con los valores pagados en tus compras reales.
+            </>
+          ) : (
+            <>
+              Os fornecedores, datas e preços iniciais são{' '}
+              <strong>exemplos fictícios para testar</strong>. Atualize cada item com os valores pagos nas suas compras reais.
+            </>
+          )}
         </div>
       )}
 
@@ -307,22 +326,26 @@ export function Ingredients({
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-                Impacto da atualização de preço: {lastImpact.ingredientName}
+                {t('Impacto da atualização de preço:', 'Impacto de la actualización de precio:')}{' '}
+                {lastImpact.ingredientName}
               </h2>
               <p className="text-sm text-[#6B645C] mt-0.5">
-                Embalagem atualizada de{' '}
+                {t('Embalagem atualizada de', 'Paquete actualizado de')}{' '}
                 <span className="font-mono tabular-nums">{formatBRL(lastImpact.oldPrice)}</span>{' '}
-                para{' '}
+                {t('para', 'a')}{' '}
                 <span className="font-mono tabular-nums font-medium text-[#1F1B18]">
                   {formatBRL(lastImpact.newPrice)}
                 </span>
-                . O preço anterior foi registrado no histórico.
+                {t(
+                  '. O preço anterior foi registrado no histórico.',
+                  '. El precio anterior quedó registrado en el historial.'
+                )}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setLastImpact(null)}
-              aria-label="Fechar resumo de impacto"
+              aria-label={t('Fechar resumo de impacto', 'Cerrar resumen de impacto')}
               className="p-1 text-[#8C847B] hover:text-[#1F1B18] cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -331,17 +354,20 @@ export function Ingredients({
 
           {lastImpact.impacts.length === 0 ? (
             <p className="text-sm text-[#6B645C]">
-              Nenhuma receita cadastrada foi afetada por esta alteração.
+              {t(
+                'Nenhuma receita cadastrada foi afetada por esta alteração.',
+                'Ninguna receta registrada se vio afectada por este cambio.'
+              )}
             </p>
           ) : (
             <div className="overflow-x-auto border-t border-[#E6E2DB] pt-2">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-xs text-[#6B645C]">
-                    <th className="py-1.5 text-left font-medium">Receita afetada</th>
-                    <th className="py-1.5 text-right font-medium">Custo anterior/un</th>
-                    <th className="py-1.5 text-right font-medium">Novo custo/un</th>
-                    <th className="py-1.5 text-right font-medium">Variação</th>
+                    <th className="py-1.5 text-left font-medium">{t('Receita afetada', 'Receta afectada')}</th>
+                    <th className="py-1.5 text-right font-medium">{t('Custo anterior/un', 'Costo anterior/u')}</th>
+                    <th className="py-1.5 text-right font-medium">{t('Novo custo/un', 'Nuevo costo/u')}</th>
+                    <th className="py-1.5 text-right font-medium">{t('Variação', 'Variación')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E6E2DB]">
@@ -350,7 +376,9 @@ export function Ingredients({
                       <td className="py-2 text-[#1F1B18]">
                         {imp.recipeName}
                         {imp.isSubrecipe && (
-                          <span className="ml-2 text-xs text-[#8C847B]">(subreceita)</span>
+                          <span className="ml-2 text-xs text-[#8C847B]">
+                            ({t('subreceita', 'subreceta')})
+                          </span>
                         )}
                       </td>
                       <td className="py-2 text-right font-mono tabular-nums text-[#6B645C]">
@@ -384,13 +412,15 @@ export function Ingredients({
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-              {editing.isNew ? 'Cadastrar item' : `Editar: ${editing.original?.name}`}
+              {editing.isNew
+                ? t('Cadastrar item', 'Registrar artículo')
+                : `${t('Editar:', 'Editar:')} ${editing.original?.name}`}
             </h2>
             <button
               type="button"
               onClick={() => setEditing(null)}
               className="p-1.5 text-[#8C847B] hover:text-[#1F1B18] cursor-pointer"
-              aria-label="Cancelar edição"
+              aria-label={t('Cancelar edição', 'Cancelar edición')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -407,13 +437,19 @@ export function Ingredients({
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
               <div>
                 <p className="font-medium">
-                  Atenção: alteração de unidade incompatível ({incompatibleWarning.fromUnit} →{' '}
-                  {incompatibleWarning.toUnit})
+                  {t(
+                    'Atenção: alteração de unidade incompatível',
+                    'Atención: cambio de unidad incompatible'
+                  )}{' '}
+                  ({incompatibleWarning.fromUnit} → {incompatibleWarning.toUnit})
                 </p>
                 <p className="mt-0.5 text-xs">
-                  Este item está sendo usado em:{' '}
-                  <strong>{incompatibleWarning.recipes.map((r) => r.name).join(', ')}</strong>.
-                  Se confirmar, revise a unidade nas receitas afetadas para não zerar o custo delas.
+                  {t('Este item está sendo usado em:', 'Este artículo se usa en:')}{' '}
+                  <strong>{incompatibleWarning.recipes.map((r) => r.name).join(', ')}</strong>.{' '}
+                  {t(
+                    'Se confirmar, revise a unidade nas receitas afetadas para não zerar o custo delas.',
+                    'Si confirmas, revisa la unidad en las recetas afectadas para no dejar su costo en cero.'
+                  )}
                 </p>
               </div>
             </div>
@@ -421,20 +457,24 @@ export function Ingredients({
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
             <div className="sm:col-span-5">
-              <label className="block text-xs font-medium text-[#6B645C] mb-1">Nome</label>
+              <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                {t('Nome', 'Nombre')}
+              </label>
               <input
                 type="text"
                 value={editing.item.name}
                 onChange={(e) =>
                   setEditing({ ...editing, item: { ...editing.item, name: e.target.value } })
                 }
-                placeholder="Ex.: Leite condensado integral"
+                placeholder={t('Ex.: Leite condensado integral', 'Ej.: Leche condensada entera')}
                 className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
               />
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-xs font-medium text-[#6B645C] mb-1">Tipo</label>
+              <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                {t('Tipo', 'Tipo')}
+              </label>
               <select
                 value={editing.item.category}
                 onChange={(e) =>
@@ -445,27 +485,29 @@ export function Ingredients({
                 }
                 className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
               >
-                <option value="ingrediente">Ingrediente</option>
-                <option value="embalagem">Embalagem</option>
+                <option value="ingrediente">{t('Ingrediente', 'Ingrediente')}</option>
+                <option value="embalagem">{t('Embalagem', 'Embalaje')}</option>
               </select>
             </div>
 
             <div className="sm:col-span-4">
-              <label className="block text-xs font-medium text-[#6B645C] mb-1">Fornecedor</label>
+              <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                {t('Fornecedor', 'Proveedor')}
+              </label>
               <input
                 type="text"
                 value={editing.item.supplier}
                 onChange={(e) =>
                   setEditing({ ...editing, item: { ...editing.item, supplier: e.target.value } })
                 }
-                placeholder="Ex.: Atacadão Doce Sabor"
+                placeholder={t('Ex.: Atacadão Doce Sabor', 'Ej.: Distribuidora Dulce Sabor')}
                 className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
               />
             </div>
 
             <div className="sm:col-span-3">
               <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                Qtd. na embalagem
+                {t('Qtd. na embalagem', 'Cant. en el paquete')}
               </label>
               <input
                 type="number"
@@ -483,7 +525,9 @@ export function Ingredients({
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-xs font-medium text-[#6B645C] mb-1">Unidade</label>
+              <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                {t('Unidade', 'Unidad')}
+              </label>
               <select
                 value={editing.item.packageUnit}
                 onChange={(e) =>
@@ -496,7 +540,7 @@ export function Ingredients({
               >
                 {ALL_UNITS.map((u) => (
                   <option key={u.value} value={u.value}>
-                    {u.label}
+                    {lang === 'es' ? u.es : u.pt}
                   </option>
                 ))}
               </select>
@@ -504,7 +548,7 @@ export function Ingredients({
 
             <div className="sm:col-span-3">
               <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                Preço pago (R$)
+                {t('Preço pago (R$)', 'Precio pagado (R$)')}
               </label>
               <input
                 type="number"
@@ -524,7 +568,7 @@ export function Ingredients({
 
             <div className="sm:col-span-3">
               <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                Data da compra
+                {t('Data da compra', 'Fecha de compra')}
               </label>
               <input
                 type="date"
@@ -546,7 +590,7 @@ export function Ingredients({
               onClick={() => setEditing(null)}
               className="px-4 py-2 text-sm font-medium text-[#6B645C] hover:text-[#1F1B18] cursor-pointer"
             >
-              Cancelar
+              {t('Cancelar', 'Cancelar')}
             </button>
             <button
               type="submit"
@@ -554,10 +598,10 @@ export function Ingredients({
               className="px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:opacity-60 rounded-md transition-colors cursor-pointer"
             >
               {savingItem
-                ? 'Salvando...'
+                ? t('Salvando...', 'Guardando...')
                 : editing.isNew
-                  ? 'Cadastrar item'
-                  : 'Salvar alterações'}
+                  ? t('Cadastrar item', 'Registrar artículo')
+                  : t('Salvar alterações', 'Guardar cambios')}
             </button>
           </div>
         </form>
@@ -568,14 +612,14 @@ export function Ingredients({
         <div className="inline-flex items-center p-1 bg-[#F3F0EB] rounded-md self-start">
           {(
             [
-              { id: 'all', label: `Todos (${data.ingredients.length})` },
+              { id: 'all', label: `${t('Todos', 'Todos')} (${data.ingredients.length})` },
               {
                 id: 'ingrediente',
-                label: `Ingredientes (${data.ingredients.filter((i) => i.category === 'ingrediente').length})`,
+                label: `${t('Ingredientes', 'Ingredientes')} (${data.ingredients.filter((i) => i.category === 'ingrediente').length})`,
               },
               {
                 id: 'embalagem',
-                label: `Embalagens (${data.ingredients.filter((i) => i.category === 'embalagem').length})`,
+                label: `${t('Embalagens', 'Embalajes')} (${data.ingredients.filter((i) => i.category === 'embalagem').length})`,
               },
             ] as const
           ).map((tab) => (
@@ -600,7 +644,7 @@ export function Ingredients({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar item ou fornecedor..."
+            placeholder={t('Buscar item ou fornecedor...', 'Buscar artículo o proveedor...')}
             className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18] placeholder:text-[#8C847B]"
           />
         </div>
@@ -612,20 +656,20 @@ export function Ingredients({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-[#E6E2DB] bg-[#FAF9F7] text-xs font-medium text-[#6B645C]">
-                <th className="py-3 px-4">Item</th>
-                <th className="py-3 px-3">Fornecedor</th>
-                <th className="py-3 px-3 text-right">Embalagem</th>
-                <th className="py-3 px-3 text-right">Preço</th>
-                <th className="py-3 px-3 text-right">Custo base</th>
-                <th className="py-3 px-3 text-right">Última compra</th>
-                <th className="py-3 px-4 text-right">Ações</th>
+                <th className="py-3 px-4">{t('Item', 'Artículo')}</th>
+                <th className="py-3 px-3">{t('Fornecedor', 'Proveedor')}</th>
+                <th className="py-3 px-3 text-right">{t('Embalagem', 'Paquete')}</th>
+                <th className="py-3 px-3 text-right">{t('Preço', 'Precio')}</th>
+                <th className="py-3 px-3 text-right">{t('Custo base', 'Costo base')}</th>
+                <th className="py-3 px-3 text-right">{t('Última compra', 'Última compra')}</th>
+                <th className="py-3 px-4 text-right">{t('Ações', 'Acciones')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E6E2DB] text-sm">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 px-4 text-center text-[#6B645C]">
-                    Nenhum item encontrado.
+                    {t('Nenhum item encontrado.', 'No se encontraron artículos.')}
                   </td>
                 </tr>
               ) : (
@@ -638,19 +682,33 @@ export function Ingredients({
                       <td className="py-3 px-4">
                         <div className="font-medium text-[#1F1B18]">{item.name}</div>
                         <div className="text-xs text-[#8C847B]">
-                          {item.category === 'embalagem' ? 'Embalagem' : 'Ingrediente'}
+                          {item.category === 'embalagem'
+                            ? t('Embalagem', 'Embalaje')
+                            : t('Ingrediente', 'Ingrediente')}
                           {usedCount > 0 &&
-                            ` · usado em ${usedCount} ${usedCount === 1 ? 'receita' : 'receitas'}`}
+                            ` · ${t('usado em', 'usado en')} ${usedCount} ${
+                              usedCount === 1 ? t('receita', 'receta') : t('receitas', 'recetas')
+                            }`}
                           {item.isExample && (
-                            <span className="text-[#9A6B25]"> · Exemplo fictício</span>
+                            <span className="text-[#9A6B25]">
+                              {' '}
+                              · {t('Exemplo fictício', 'Ejemplo ficticio')}
+                            </span>
                           )}
                         </div>
 
                         {showHistory && (
                           <div className="mt-2.5 pt-2 border-t border-[#E6E2DB] text-xs space-y-1">
-                            <div className="font-medium text-[#6B645C]">Histórico de preços</div>
+                            <div className="font-medium text-[#6B645C]">
+                              {t('Histórico de preços', 'Historial de precios')}
+                            </div>
                             {item.priceHistory.length === 0 ? (
-                              <div className="text-[#8C847B]">Sem alterações anteriores registradas.</div>
+                              <div className="text-[#8C847B]">
+                                {t(
+                                  'Sem alterações anteriores registradas.',
+                                  'Sin cambios anteriores registrados.'
+                                )}
+                              </div>
                             ) : (
                               item.priceHistory.map((h, idx) => (
                                 <div
@@ -701,8 +759,11 @@ export function Ingredients({
                             onClick={() =>
                               setExpandedHistoryId(showHistory ? null : item.id)
                             }
-                            title={`Histórico (${item.priceHistory.length})`}
-                            aria-label={`Ver histórico de preços de ${item.name}`}
+                            title={`${t('Histórico', 'Historial')} (${item.priceHistory.length})`}
+                            aria-label={t(
+                              `Ver histórico de preços de ${item.name}`,
+                              `Ver historial de precios de ${item.name}`
+                            )}
                             className={`p-1.5 rounded transition-colors cursor-pointer ${
                               showHistory
                                 ? 'bg-[#F6EEF0] text-[#5C2A35]'
@@ -714,8 +775,8 @@ export function Ingredients({
                           <button
                             type="button"
                             onClick={() => openEdit(item)}
-                            title="Editar / atualizar preço"
-                            aria-label={`Editar ${item.name}`}
+                            title={t('Editar / atualizar preço', 'Editar / actualizar precio')}
+                            aria-label={t(`Editar ${item.name}`, `Editar ${item.name}`)}
                             className="p-1.5 text-[#6B645C] hover:text-[#5C2A35] hover:bg-[#F6EEF0] rounded transition-colors cursor-pointer"
                           >
                             <Pencil className="w-4 h-4" />
@@ -723,8 +784,8 @@ export function Ingredients({
                           <button
                             type="button"
                             onClick={() => onDeleteIngredient(item.id)}
-                            title="Excluir"
-                            aria-label={`Excluir ${item.name}`}
+                            title={t('Excluir', 'Eliminar')}
+                            aria-label={t(`Excluir ${item.name}`, `Eliminar ${item.name}`)}
                             className="p-1.5 text-[#6B645C] hover:text-[#A83232] hover:bg-[#FBECEC] rounded transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />

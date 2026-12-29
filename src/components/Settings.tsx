@@ -21,6 +21,7 @@ import {
 } from '../lib/r2Upload';
 import { exportBackupJSON, parseBackupFile } from '../lib/state';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
+import { LanguageSwitcher, useI18n } from '../lib/i18n';
 import { PWAInstallButton } from './PWAInstallButton';
 import type { AppData, Settings, SupabaseConfig, SyncStatus } from '../types';
 
@@ -55,6 +56,7 @@ export function SettingsView({
   onSupabasePull,
   onRecipePhotoMigrated,
 }: SettingsViewProps) {
+  const { t } = useI18n();
   const s = data.settings;
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -75,7 +77,7 @@ export function SettingsView({
       : DEFAULT_PRODUCTION_SHORTCUTS
     ).join(', ')
   );
-  const [shortcutsFeedback, setShortcutsFeedback] = useState<string | null>(null);
+  const [shortcutsFeedback, setShortcutsFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   // R2 photo migration state
   const [migratingPhotos, setMigratingPhotos] = useState(false);
@@ -111,12 +113,18 @@ export function SettingsView({
       onImportData(parsed);
       setBackupMessage({
         type: 'ok',
-        text: `Backup importado com sucesso (${parsed.recipes.length} receitas e ${parsed.ingredients.length} itens).`,
+        text: t(
+          `Backup importado com sucesso (${parsed.recipes.length} receitas e ${parsed.ingredients.length} itens).`,
+          `Copia de seguridad importada con éxito (${parsed.recipes.length} recetas y ${parsed.ingredients.length} artículos).`
+        ),
       });
     } catch (err) {
       setBackupMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Erro ao importar backup.',
+        text:
+          err instanceof Error
+            ? err.message
+            : t('Erro ao importar backup.', 'Error al importar la copia de seguridad.'),
       });
     }
   };
@@ -126,7 +134,7 @@ export function SettingsView({
       supabaseUrl: urlInput.trim(),
       supabaseAnonKey: keyInput.trim(),
     });
-    setConfigSavedMsg('Configuração salva neste aparelho.');
+    setConfigSavedMsg(t('Configuração salva neste aparelho.', 'Configuración guardada en este dispositivo.'));
     setTimeout(() => setConfigSavedMsg(null), 3000);
   };
 
@@ -184,7 +192,10 @@ export function SettingsView({
             name: recipe.name,
             error:
               uploadRes.error ||
-              'R2 não configurado. Nenhuma foto base64 foi alterada.',
+              t(
+                'R2 não configurado. Nenhuma foto base64 foi alterada.',
+                'R2 no configurado. Ninguna foto base64 fue modificada.'
+              ),
           });
           break;
         }
@@ -192,7 +203,12 @@ export function SettingsView({
         if (!uploadRes.ok || !uploadRes.publicUrl) {
           errors.push({
             name: recipe.name,
-            error: uploadRes.error || 'Falha ao enviar para o R2. Foto original mantida.',
+            error:
+              uploadRes.error ||
+              t(
+                'Falha ao enviar para o R2. Foto original mantida.',
+                'Error al enviar a R2. Se mantuvo la foto original.'
+              ),
           });
           continue;
         }
@@ -207,7 +223,10 @@ export function SettingsView({
           if (!dbRes.ok) {
             errors.push({
               name: recipe.name,
-              error: `Foto enviada ao R2, mas falhou ao atualizar receita no Supabase (${dbRes.error}). Base64 mantido.`,
+              error: t(
+                `Foto enviada ao R2, mas falhou ao atualizar receita no Supabase (${dbRes.error}). Base64 mantido.`,
+                `Foto enviada a R2, pero falló al actualizar la receta en Supabase (${dbRes.error}). Se mantuvo el base64.`
+              ),
             });
             continue;
           }
@@ -218,7 +237,10 @@ export function SettingsView({
       } catch (err) {
         errors.push({
           name: recipe.name,
-          error: err instanceof Error ? err.message : 'Erro inesperado ao migrar foto.',
+          error:
+            err instanceof Error
+              ? err.message
+              : t('Erro inesperado ao migrar foto.', 'Error inesperado al migrar la foto.'),
         });
       }
     }
@@ -240,28 +262,50 @@ export function SettingsView({
     <div className="space-y-8 max-w-4xl">
       <div>
         <h1 className="font-display text-3xl font-semibold tracking-tight text-[#1F1B18]">
-          Configurações
+          {t('Configurações', 'Configuración')}
         </h1>
         <p className="mt-1 text-sm text-[#6B645C]">
-          Ajuste sua hora de trabalho, níveis operacionais, margens padrão, backup JSON e sincronização opcional na nuvem.
+          {t(
+            'Ajuste idioma, hora de trabalho, níveis operacionais, margens padrão, backup JSON e sincronização na nuvem.',
+            'Ajusta el idioma, tu hora de trabajo, niveles operativos, márgenes estándar, copia de seguridad JSON y sincronización en la nube.'
+          )}
         </p>
       </div>
+
+      {/* Idioma */}
+      <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
+            {t('Idioma do aplicativo', 'Idioma de la aplicación')}
+          </h2>
+          <p className="text-sm text-[#6B645C] mt-0.5">
+            {t(
+              'A troca é imediata e afeta apenas os menus e textos do sistema. Suas receitas, ingredientes e preços nunca são alterados.',
+              'El cambio es inmediato y solo afecta los menús y textos del sistema. Tus recetas, ingredientes y precios nunca se modifican.'
+            )}
+          </p>
+        </div>
+        <LanguageSwitcher className="self-start sm:self-center" />
+      </section>
 
       {/* Mão de obra */}
       <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-5">
         <div>
           <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-            Calculadora de hora de trabalho
+            {t('Calculadora de hora de trabalho', 'Calculadora de hora de trabajo')}
           </h2>
           <p className="text-sm text-[#6B645C] mt-0.5">
-            Defina quanto deseja ganhar por mês e quantas horas trabalha. Todas as receitas atualizam automaticamente.
+            {t(
+              'Defina quanto deseja ganhar por mês e quantas horas trabalha. Todas as receitas atualizam automaticamente.',
+              'Define cuánto deseas ganar al mes y cuántas horas trabajas. Todas las recetas se actualizan automáticamente.'
+            )}
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
           <div>
             <label className="block text-xs font-medium text-[#6B645C] mb-1">
-              Renda mensal desejada (R$)
+              {t('Renda mensal desejada (R$)', 'Ingreso mensual deseado (R$)')}
             </label>
             <input
               type="number"
@@ -277,7 +321,7 @@ export function SettingsView({
 
           <div>
             <label className="block text-xs font-medium text-[#6B645C] mb-1">
-              Horas trabalhadas por mês
+              {t('Horas trabalhadas por mês', 'Horas trabajadas al mes')}
             </label>
             <input
               type="number"
@@ -292,7 +336,9 @@ export function SettingsView({
           </div>
 
           <div className="p-3 bg-[#F6EEF0] rounded-md border border-[#DFC6CC]">
-            <div className="text-xs text-[#5C2A35]">Valor da sua hora (global)</div>
+            <div className="text-xs text-[#5C2A35]">
+              {t('Valor da sua hora (global)', 'Valor de tu hora (global)')}
+            </div>
             <div className="font-mono text-xl font-semibold text-[#5C2A35] tabular-nums">
               {formatBRL(computedHourlyRate)}/h
             </div>
@@ -302,16 +348,22 @@ export function SettingsView({
         <div className="pt-4 border-t border-[#E6E2DB] space-y-3">
           <div>
             <h3 className="text-sm font-semibold text-[#1F1B18]">
-              Tarifas de mão de obra por tipo de receita (R$/h)
+              {t(
+                'Tarifas de mão de obra por tipo de receita (R$/h)',
+                'Tarifas de mano de obra por tipo de receta (R$/h)'
+              )}
             </h3>
             <p className="text-xs text-[#6B645C] mt-0.5">
-              Receitas antigas continuam usando o valor global acima até você escolher uma opção individual na receita.
+              {t(
+                'Receitas antigas continuam usando o valor global acima até você escolher uma opção individual na receita.',
+                'Las recetas anteriores siguen usando el valor global de arriba hasta que elijas una opción individual en la receta.'
+              )}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                Mão de obra simples (R$/h)
+                {t('Mão de obra simples (R$/h)', 'Mano de obra simple (R$/h)')}
               </label>
               <input
                 type="number"
@@ -333,7 +385,7 @@ export function SettingsView({
 
             <div>
               <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                Mão de obra comum (R$/h)
+                {t('Mão de obra comum (R$/h)', 'Mano de obra común (R$/h)')}
               </label>
               <input
                 type="number"
@@ -355,7 +407,7 @@ export function SettingsView({
 
             <div>
               <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                Mão de obra especial (R$/h)
+                {t('Mão de obra especial (R$/h)', 'Mano de obra especial (R$/h)')}
               </label>
               <input
                 type="number"
@@ -379,7 +431,7 @@ export function SettingsView({
 
         <div className="max-w-sm">
           <label className="block text-xs font-medium text-[#6B645C] mb-1">
-            Nome da confeitaria (exibido na Ficha técnica)
+            {t('Nome da confeitaria (exibido na Ficha técnica)', 'Nombre de la pastelería (se muestra en la Ficha técnica)')}
           </label>
           <input
             type="text"
@@ -394,17 +446,20 @@ export function SettingsView({
       <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-            Níveis de custo operacional (R$/hora)
+            {t('Níveis de custo operacional (R$/hora)', 'Niveles de costo operativo (R$/hora)')}
           </h2>
           <p className="text-sm text-[#6B645C] mt-0.5">
-            Estime gás, energia, água e desgaste de equipamentos para cada intensidade de produção.
+            {t(
+              'Estime gás, energia, água e desgaste de equipamentos para cada intensidade de produção.',
+              'Estima gas, energía, agua y desgaste de equipos para cada intensidad de producción.'
+            )}
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-medium text-[#6B645C] mb-1">
-              Leve — montagem, sem forno/fogão
+              {t('Leve — montagem, sem forno/fogão', 'Ligera — armado, sin horno/cocina')}
             </label>
             <input
               type="number"
@@ -425,7 +480,7 @@ export function SettingsView({
 
           <div>
             <label className="block text-xs font-medium text-[#6B645C] mb-1">
-              Moderada — fogão, batedeira, doces
+              {t('Moderada — fogão, batedeira, doces', 'Moderada — cocina, batidora, dulces')}
             </label>
             <input
               type="number"
@@ -446,7 +501,7 @@ export function SettingsView({
 
           <div>
             <label className="block text-xs font-medium text-[#6B645C] mb-1">
-              Intensa — forno contínuo e resfriamento
+              {t('Intensa — forno contínuo e resfriamento', 'Intensa — horno continuo y enfriamiento')}
             </label>
             <input
               type="number"
@@ -471,10 +526,13 @@ export function SettingsView({
       <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-            Margens sugeridas (% sobre o custo)
+            {t('Margens sugeridas (% sobre o custo)', 'Márgenes sugeridos (% sobre el costo)')}
           </h2>
           <p className="text-sm text-[#6B645C] mt-0.5">
-            Padrão inicial: 50% (atacado/entrada), 70% (recomendado) e 100% (varejo premium).
+            {t(
+              'Padrão inicial: 50% (atacado/entrada), 70% (recomendado) e 100% (varejo premium).',
+              'Valor inicial: 50% (mayorista/entrada), 70% (recomendado) y 100% (minorista premium).'
+            )}
           </p>
         </div>
 
@@ -482,7 +540,7 @@ export function SettingsView({
           {[0, 1, 2].map((idx) => (
             <div key={idx}>
               <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                Faixa {idx + 1} (%)
+                {t(`Faixa ${idx + 1} (%)`, `Tramo ${idx + 1} (%)`)}
               </label>
               <input
                 type="number"
@@ -509,10 +567,13 @@ export function SettingsView({
       <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-            Atalhos de produção (tela Produzi)
+            {t('Atalhos de produção (tela Produzi)', 'Atajos de producción (pantalla Produje)')}
           </h2>
           <p className="text-sm text-[#6B645C] mt-0.5">
-            Quantidades rápidas exibidas ao abrir a tela de produção (separadas por vírgula). Também podem ser editadas diretamente na tela Produzi.
+            {t(
+              'Quantidades rápidas exibidas ao abrir a tela de produção (separadas por vírgula). Também podem ser editadas diretamente na tela Produzi.',
+              'Cantidades rápidas mostradas al abrir la pantalla de producción (separadas por coma). También pueden editarse directamente en Produje.'
+            )}
           </p>
         </div>
 
@@ -522,7 +583,7 @@ export function SettingsView({
               htmlFor="settings-production-shortcuts"
               className="block text-xs font-medium text-[#6B645C] mb-1"
             >
-              Quantidades de atalho
+              {t('Quantidades de atalho', 'Cantidades de atajo')}
             </label>
             <input
               id="settings-production-shortcuts"
@@ -541,26 +602,31 @@ export function SettingsView({
             onClick={() => {
               const parsed = parseShortcutsInput(shortcutsText);
               if (parsed.length === 0) {
-                setShortcutsFeedback('Informe ao menos um número maior que zero.');
+                setShortcutsFeedback({
+                  ok: false,
+                  text: t(
+                    'Informe ao menos um número maior que zero.',
+                    'Ingresa al menos un número mayor que cero.'
+                  ),
+                });
                 return;
               }
               setShortcutsText(parsed.join(', '));
               updateSettings({ productionShortcuts: parsed });
-              setShortcutsFeedback('Atalhos salvos.');
+              setShortcutsFeedback({
+                ok: true,
+                text: t('Atalhos salvos.', 'Atajos guardados.'),
+              });
               setTimeout(() => setShortcutsFeedback(null), 2500);
             }}
             className="h-10 px-4 text-sm font-medium text-[#1F1B18] bg-[#F3F0EB] hover:bg-[#E6E2DB] rounded-md transition-colors cursor-pointer whitespace-nowrap"
           >
-            Salvar atalhos
+            {t('Salvar atalhos', 'Guardar atajos')}
           </button>
         </div>
         {shortcutsFeedback && (
-          <p
-            className={`text-xs ${
-              shortcutsFeedback.includes('salvos') ? 'text-[#1E6F4C]' : 'text-[#A83232]'
-            }`}
-          >
-            {shortcutsFeedback}
+          <p className={`text-xs ${shortcutsFeedback.ok ? 'text-[#1E6F4C]' : 'text-[#A83232]'}`}>
+            {shortcutsFeedback.text}
           </p>
         )}
       </section>
@@ -569,10 +635,13 @@ export function SettingsView({
       <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-            Backup local (JSON)
+            {t('Backup local (JSON)', 'Copia de seguridad local (JSON)')}
           </h2>
           <p className="text-sm text-[#6B645C] mt-0.5">
-            Exporte uma cópia completa dos seus ingredientes, receitas e configurações ou restaure um arquivo salvo anteriormente.
+            {t(
+              'Exporte uma cópia completa dos seus ingredientes, receitas e configurações ou restaure um arquivo salvo anteriormente.',
+              'Exporta una copia completa de tus ingredientes, recetas y configuración o restaura un archivo guardado anteriormente.'
+            )}
           </p>
         </div>
 
@@ -583,7 +652,7 @@ export function SettingsView({
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] rounded-md transition-colors cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>Exportar backup JSON</span>
+            <span>{t('Exportar backup JSON', 'Exportar backup JSON')}</span>
           </button>
 
           <button
@@ -592,7 +661,7 @@ export function SettingsView({
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#1F1B18] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md transition-colors cursor-pointer"
           >
             <Upload className="w-4 h-4" />
-            <span>Importar backup JSON</span>
+            <span>{t('Importar backup JSON', 'Importar backup JSON')}</span>
           </button>
 
           <input
@@ -613,11 +682,13 @@ export function SettingsView({
               className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-[#6B645C] hover:text-[#A83232] transition-colors cursor-pointer ml-auto"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Restaurar exemplos</span>
+              <span>{t('Restaurar exemplos', 'Restaurar ejemplos')}</span>
             </button>
           ) : (
             <div className="flex items-center gap-2 ml-auto">
-              <span className="text-xs text-[#A83232]">Substituir dados atuais?</span>
+              <span className="text-xs text-[#A83232]">
+                {t('Substituir dados atuais?', '¿Reemplazar los datos actuales?')}
+              </span>
               <button
                 type="button"
                 onClick={() => {
@@ -626,14 +697,14 @@ export function SettingsView({
                 }}
                 className="px-3 py-1.5 text-xs font-medium text-white bg-[#A83232] rounded-md cursor-pointer"
               >
-                Confirmar
+                {t('Confirmar', 'Confirmar')}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
                 className="px-2 py-1.5 text-xs text-[#6B645C] cursor-pointer"
               >
-                Cancelar
+                {t('Cancelar', 'Cancelar')}
               </button>
             </div>
           )}
@@ -658,11 +729,18 @@ export function SettingsView({
           <div>
             <h2 className="font-display text-xl font-semibold text-[#1F1B18] flex items-center gap-2">
               <Cloud className="w-5 h-5 text-[#5C2A35]" />
-              <span>Sincronização na nuvem (Supabase)</span>
+              <span>{t('Sincronização na nuvem (Supabase)', 'Sincronización en la nube (Supabase)')}</span>
             </h2>
             <p className="text-sm text-[#6B645C] mt-0.5">
-              Acesso protegido por login. Os dados ficam salvos na tabela{' '}
-              <span className="font-mono text-xs">flor_calculadora</span> do Supabase com cache local vinculado apenas à conta conectada.
+              {t(
+                'Acesso protegido por login. Os dados ficam salvos na tabela ',
+                'Acceso protegido por inicio de sesión. Los datos se guardan en la tabla '
+              )}
+              <span className="font-mono text-xs">flor_calculadora</span>
+              {t(
+                ' do Supabase com cache local vinculado apenas à conta conectada.',
+                ' de Supabase con caché local vinculado solo a la cuenta conectada.'
+              )}
             </p>
           </div>
           <span className="text-xs text-[#6B645C] whitespace-nowrap">{syncStatus.message}</span>
@@ -670,8 +748,11 @@ export function SettingsView({
 
         {HAS_ENV_SUPABASE_CONFIG && (
           <p className="text-xs text-[#1E6F4C] bg-[#EAF4EF] border border-[#C3DFD0] px-3 py-2 rounded-md">
-            URL e chave publicável do Supabase já estão embutidas neste build (via{' '}
-            <span className="font-mono">VITE_SUPABASE_URL</span> e{' '}
+            {t(
+              'URL e chave publicável do Supabase já estão embutidas neste build (via ',
+              'La URL y la clave publicable de Supabase ya están incluidas en esta compilación (mediante '
+            )}
+            <span className="font-mono">VITE_SUPABASE_URL</span> {t('e', 'y')}{' '}
             <span className="font-mono">VITE_SUPABASE_ANON_KEY</span>).
           </p>
         )}
@@ -679,7 +760,7 @@ export function SettingsView({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-medium text-[#6B645C] mb-1">
-              URL do projeto Supabase
+              {t('URL do projeto Supabase', 'URL del proyecto Supabase')}
             </label>
             <input
               type="url"
@@ -692,7 +773,7 @@ export function SettingsView({
 
           <div>
             <label className="block text-xs font-medium text-[#6B645C] mb-1">
-              Chave publicável (anon key)
+              {t('Chave publicável (anon key)', 'Clave publicable (anon key)')}
             </label>
             <input
               type="password"
@@ -710,7 +791,7 @@ export function SettingsView({
             onClick={handleSaveConfig}
             className="px-4 py-2 text-sm font-medium text-[#1F1B18] bg-[#F3F0EB] hover:bg-[#E6E2DB] rounded-md transition-colors cursor-pointer"
           >
-            Salvar conexão
+            {t('Salvar conexão', 'Guardar conexión')}
           </button>
           {configSavedMsg && (
             <span className="text-xs text-[#1E6F4C]">{configSavedMsg}</span>
@@ -722,7 +803,7 @@ export function SettingsView({
             {supabaseUserEmail ? (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="text-sm text-[#1F1B18]">
-                  Conectado como <strong>{supabaseUserEmail}</strong>
+                  {t('Conectado como', 'Conectado como')} <strong>{supabaseUserEmail}</strong>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -731,7 +812,7 @@ export function SettingsView({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-[#1F1B18] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Recarregar do servidor</span>
+                    <span>{t('Recarregar do servidor', 'Recargar del servidor')}</span>
                   </button>
                   <button
                     type="button"
@@ -739,14 +820,14 @@ export function SettingsView({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-[#A83232] bg-white border border-[#E6E2DB] hover:bg-[#FBECEC] rounded-md cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>Sair</span>
+                    <span>{t('Sair', 'Salir')}</span>
                   </button>
                 </div>
               </div>
             ) : (
               <form onSubmit={handleLogin} className="space-y-3 max-w-md">
                 <div className="text-sm font-medium text-[#1F1B18]">
-                  Entrar com sua conta autorizada
+                  {t('Entrar com sua conta autorizada', 'Ingresar con tu cuenta autorizada')}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
@@ -754,7 +835,7 @@ export function SettingsView({
                     required
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="email@exemplo.com"
+                    placeholder={t('email@exemplo.com', 'correo@ejemplo.com')}
                     className="h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md"
                   />
                   <input
@@ -762,7 +843,7 @@ export function SettingsView({
                     required
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Senha"
+                    placeholder={t('Senha', 'Contraseña')}
                     className="h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md"
                   />
                 </div>
@@ -772,7 +853,7 @@ export function SettingsView({
                   disabled={authLoading}
                   className="px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:opacity-60 rounded-md cursor-pointer"
                 >
-                  {authLoading ? 'Entrando...' : 'Entrar'}
+                  {authLoading ? t('Entrando...', 'Ingresando...') : t('Entrar', 'Ingresar')}
                 </button>
               </form>
             )}
@@ -781,15 +862,23 @@ export function SettingsView({
 
         <details className="pt-2 text-xs text-[#6B645C]">
           <summary className="cursor-pointer font-medium hover:text-[#1F1B18]">
-            Ver estrutura esperada da tabela no Supabase
+            {t('Ver estrutura esperada da tabela no Supabase', 'Ver estructura esperada de la tabla en Supabase')}
           </summary>
           <pre className="mt-2 p-3 bg-[#FAF9F7] border border-[#E6E2DB] rounded-md font-mono text-[11px] overflow-x-auto text-[#1F1B18]">
-{`tabela: flor_calculadora
+{t(
+`tabela: flor_calculadora
 colunas:
   - id (int, primary key, linha única id = 1)
   - data (jsonb — ingredientes, receitas e configurações)
   - updated_at (timestamptz)
-  - updated_by (text — email de quem salvou)`}
+  - updated_by (text — email de quem salvou)`,
+`tabla: flor_calculadora
+columnas:
+  - id (int, primary key, fila única id = 1)
+  - data (jsonb — ingredientes, recetas y configuración)
+  - updated_at (timestamptz)
+  - updated_by (text — correo de quien guardó)`
+)}
           </pre>
         </details>
       </section>
@@ -800,12 +889,20 @@ colunas:
           <div>
             <h2 className="font-display text-xl font-semibold text-[#1F1B18] flex items-center gap-2">
               <ImageUp className="w-5 h-5 text-[#5C2A35]" />
-              <span>Fotos das receitas (Cloudflare R2)</span>
+              <span>{t('Fotos das receitas (Cloudflare R2)', 'Fotos de las recetas (Cloudflare R2)')}</span>
             </h2>
             <p className="text-sm text-[#6B645C] mt-0.5">
-              Novas fotos enviadas são gravadas no R2 via URL assinada gerada na Edge Function{' '}
-              <span className="font-mono text-xs">assinar-upload-foto</span>, salvando apenas a URL pública em{' '}
-              <span className="font-mono text-xs">receitas.foto_url</span>. As fotos de exemplo do repositório continuam como estão.
+              {t(
+                'Novas fotos enviadas são gravadas no R2 via URL assinada gerada na Edge Function ',
+                'Las nuevas fotos enviadas se guardan en R2 mediante URL firmada en la Edge Function '
+              )}
+              <span className="font-mono text-xs">assinar-upload-foto</span>
+              {t(', salvando apenas a URL pública em ', ', guardando solo la URL pública en ')}
+              <span className="font-mono text-xs">receitas.foto_url</span>.{' '}
+              {t(
+                'As fotos de exemplo do repositório continuam como estão.',
+                'Las fotos de ejemplo del repositorio se mantienen sin cambios.'
+              )}
             </p>
           </div>
           <button
@@ -820,19 +917,31 @@ colunas:
               <ImageUp className="w-3.5 h-3.5" />
             )}
             <span>
-              {migratingPhotos ? 'Migrando...' : 'Migrar fotos para o R2'}
+              {migratingPhotos
+                ? t('Migrando...', 'Migrando...')
+                : t('Migrar fotos para o R2', 'Migrar fotos a R2')}
             </span>
           </button>
         </div>
 
         <p className="text-xs text-[#6B645C]">
           {pendingBase64Recipes.length === 0
-            ? 'Nenhuma receita possui foto em base64 pendente de migração.'
-            : `${pendingBase64Recipes.length} ${
-                pendingBase64Recipes.length === 1
-                  ? 'receita com foto em base64 pronta'
-                  : 'receitas com foto em base64 prontas'
-              } para migrar. Nenhuma foto é apagada antes da confirmação de envio.`}
+            ? t(
+                'Nenhuma receita possui foto em base64 pendente de migração.',
+                'Ninguna receta tiene fotos en base64 pendientes de migración.'
+              )
+            : t(
+                `${pendingBase64Recipes.length} ${
+                  pendingBase64Recipes.length === 1
+                    ? 'receita com foto em base64 pronta'
+                    : 'receitas com foto em base64 prontas'
+                } para migrar. Nenhuma foto é apagada antes da confirmação de envio.`,
+                `${pendingBase64Recipes.length} ${
+                  pendingBase64Recipes.length === 1
+                    ? 'receta con foto en base64 lista'
+                    : 'recetas con foto en base64 listas'
+                } para migrar. Ninguna foto se borra antes de confirmar la subida.`
+              )}
         </p>
 
         {migrationProgress && (
@@ -841,7 +950,8 @@ colunas:
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-[#6B645C]">
                   <span>
-                    Enviando: <strong className="text-[#1F1B18]">{migrationProgress.currentName}</strong>
+                    {t('Enviando:', 'Enviando:')}{' '}
+                    <strong className="text-[#1F1B18]">{migrationProgress.currentName}</strong>
                   </span>
                   <span className="font-mono tabular-nums">
                     {migrationProgress.done}/{migrationProgress.total}
@@ -864,10 +974,18 @@ colunas:
               <div className="flex items-center gap-2 text-xs text-[#1E6F4C] bg-[#EAF4EF] border border-[#C3DFD0] px-3 py-2 rounded-md">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
-                  {migrationProgress.migrated}{' '}
-                  {migrationProgress.migrated === 1
-                    ? 'foto migrada para o R2 com sucesso.'
-                    : 'fotos migradas para o R2 com sucesso.'}
+                  {t(
+                    `${migrationProgress.migrated} ${
+                      migrationProgress.migrated === 1
+                        ? 'foto migrada para o R2 com sucesso.'
+                        : 'fotos migradas para o R2 com sucesso.'
+                    }`,
+                    `${migrationProgress.migrated} ${
+                      migrationProgress.migrated === 1
+                        ? 'foto migrada a R2 con éxito.'
+                        : 'fotos migradas a R2 con éxito.'
+                    }`
+                  )}
                 </span>
               </div>
             )}
@@ -878,10 +996,18 @@ colunas:
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>
                     {migrationProgress.notConfigured
-                      ? 'R2 não configurado — nenhuma foto foi perdida ou alterada:'
-                      : `${migrationProgress.errors.length} ${
-                          migrationProgress.errors.length === 1 ? 'falha' : 'falhas'
-                        } (as fotos originais em base64 foram mantidas):`}
+                      ? t(
+                          'R2 não configurado — nenhuma foto foi perdida ou alterada:',
+                          'R2 no configurado — ninguna foto se perdió ni se modificó:'
+                        )
+                      : t(
+                          `${migrationProgress.errors.length} ${
+                            migrationProgress.errors.length === 1 ? 'falha' : 'falhas'
+                          } (as fotos originais em base64 foram mantidas):`,
+                          `${migrationProgress.errors.length} ${
+                            migrationProgress.errors.length === 1 ? 'fallo' : 'fallos'
+                          } (se mantuvieron las fotos originales en base64):`
+                        )}
                   </span>
                 </div>
                 <ul className="list-disc pl-5 space-y-0.5">
@@ -901,10 +1027,13 @@ colunas:
       <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-3">
         <div>
           <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-            Instalar no celular ou computador
+            {t('Instalar no celular ou computador', 'Instalar en el celular o computadora')}
           </h2>
           <p className="text-sm text-[#6B645C] mt-0.5">
-            Adicione a calculadora à tela inicial para abrir em tela cheia como aplicativo. O login continua obrigatório ao abrir sem sessão ativa.
+            {t(
+              'Adicione a calculadora à tela inicial para abrir em tela cheia como aplicativo. O login continua obrigatório ao abrir sem sessão ativa.',
+              'Agrega la calculadora a la pantalla de inicio para abrirla a pantalla completa como una aplicación. El inicio de sesión sigue siendo obligatorio sin sesión activa.'
+            )}
           </p>
         </div>
         <PWAInstallButton />

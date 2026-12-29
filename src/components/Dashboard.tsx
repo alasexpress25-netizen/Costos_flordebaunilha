@@ -16,6 +16,11 @@ import {
   formatQty,
   getLaborRate,
 } from '../lib/calc';
+import {
+  translateCategory,
+  translateOpLevel,
+  useI18n,
+} from '../lib/i18n';
 import { computeRecipeBatchFinancials, formatBRLRange } from '../lib/production';
 import type { AppData, Recipe, RecipeCostBreakdown } from '../types';
 
@@ -32,13 +37,6 @@ interface DashboardProps {
 
 type RecipeFilter = 'all' | 'final' | 'subrecipe';
 
-const OP_LABEL: Record<Recipe['operationalLevel'], string> = {
-  leve: 'Leve',
-  moderada: 'Moderada',
-  intensa: 'Intensa',
-  manual: 'Manual',
-};
-
 export function Dashboard({
   data,
   onEditRecipe,
@@ -49,6 +47,7 @@ export function Dashboard({
   onNewRecipe,
   onGoToIngredients,
 }: DashboardProps) {
+  const { lang, t } = useI18n();
   const [filter, setFilter] = useState<RecipeFilter>('all');
   const [search, setSearch] = useState('');
 
@@ -65,12 +64,17 @@ export function Dashboard({
     return data.recipes.filter((r) => {
       if (filter === 'final' && r.isSubrecipe) return false;
       if (filter === 'subrecipe' && !r.isSubrecipe) return false;
-      if (q && !r.name.toLowerCase().includes(q) && !r.category.toLowerCase().includes(q)) {
+      if (
+        q &&
+        !r.name.toLowerCase().includes(q) &&
+        !r.category.toLowerCase().includes(q) &&
+        !translateCategory(r.category, lang).toLowerCase().includes(q)
+      ) {
         return false;
       }
       return true;
     });
-  }, [data.recipes, filter, search]);
+  }, [data.recipes, filter, search, lang]);
 
   const stats = useMemo(() => {
     const finalRecipes = data.recipes.filter((r) => !r.isSubrecipe);
@@ -99,10 +103,13 @@ export function Dashboard({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl sm:text-[34px] font-semibold tracking-tight text-[#1F1B18] leading-tight">
-            Painel de Precificação
+            {t('Painel de Precificação', 'Panel de Precios')}
           </h1>
           <p className="mt-1.5 text-sm text-[#6B645C] max-w-2xl">
-            Custos atualizados automaticamente a partir dos ingredientes, embalagens, subreceitas e hora de trabalho.
+            {t(
+              'Custos atualizados automaticamente a partir dos ingredientes, embalagens, subreceitas e hora de trabalho.',
+              'Costos actualizados automáticamente a partir de los ingredientes, embalajes, subrecetas y hora de trabajo.'
+            )}
           </p>
         </div>
 
@@ -111,59 +118,78 @@ export function Dashboard({
           onClick={onGoToIngredients}
           className="text-sm font-medium text-[#5C2A35] hover:underline underline-offset-4 whitespace-nowrap shrink-0 self-start sm:self-auto cursor-pointer"
         >
-          Atualizar preços de ingredientes →
+          {t('Atualizar preços de ingredientes →', 'Actualizar precios de ingredientes →')}
         </button>
       </div>
 
       {stats.hasExamples && (
         <div className="px-4 py-3 bg-[#FBF4E7] border border-[#E6D0A7] rounded-md text-xs sm:text-sm text-[#7A5318]">
-          Os dados iniciais (brigadeiro, torta, donut base, fornecedores e preços) são{' '}
-          <strong>exemplos fictícios para testar</strong> o cálculo. Edite ou substitua pelos seus valores reais quando quiser.
+          {t(
+            'Os dados iniciais (brigadeiro, torta, donut base, fornecedores e preços) são ',
+            'Los datos iniciales (brigadeiro, torta, donut base, proveedores y precios) son '
+          )}
+          <strong>{t('exemplos fictícios para testar', 'ejemplos ficticios para probar')}</strong>
+          {t(
+            ' o cálculo. Edite ou substitua pelos seus valores reais quando quiser.',
+            ' el cálculo. Edítalos o reemplázalos por tus valores reales cuando quieras.'
+          )}
         </div>
       )}
 
-      {/* KPI Summary Strip (clean single-level container with hairline dividers) */}
+      {/* KPI Summary Strip */}
       <section
-        aria-label="Resumo da confeitaria"
+        aria-label={t('Resumo da confeitaria', 'Resumen de la pastelería')}
         className="bg-white border border-[#E6E2DB] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 lg:divide-x divide-[#E6E2DB]"
       >
         <div className="p-5 sm:p-6">
-          <div className="text-xs font-medium text-[#6B645C]">Receitas finais</div>
+          <div className="text-xs font-medium text-[#6B645C]">
+            {t('Receitas finais', 'Recetas finales')}
+          </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-[#1F1B18] tabular-nums">
             {stats.finalCount}
           </div>
           <div className="mt-1 text-xs text-[#8C847B]">
-            {stats.subCount} {stats.subCount === 1 ? 'subreceita base' : 'subreceitas base'}
+            {stats.subCount}{' '}
+            {stats.subCount === 1
+              ? t('subreceita base', 'subreceta base')
+              : t('subreceitas base', 'subrecetas base')}
           </div>
         </div>
 
         <div className="p-5 sm:p-6">
-          <div className="text-xs font-medium text-[#6B645C]">Itens cadastrados</div>
+          <div className="text-xs font-medium text-[#6B645C]">
+            {t('Itens cadastrados', 'Ítems registrados')}
+          </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-[#1F1B18] tabular-nums">
             {stats.ingredientsCount}
           </div>
           <div className="mt-1 text-xs text-[#8C847B]">
-            Ingredientes e embalagens
+            {t('Ingredientes e embalagens', 'Ingredientes y embalajes')}
           </div>
         </div>
 
         <div className="p-5 sm:p-6 border-t lg:border-t-0 border-[#E6E2DB]">
-          <div className="text-xs font-medium text-[#6B645C]">Hora de trabalho</div>
+          <div className="text-xs font-medium text-[#6B645C]">
+            {t('Hora de trabalho', 'Hora de trabajo')}
+          </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-[#1F1B18] tabular-nums">
             {formatBRL(stats.laborRate)}
           </div>
           <div className="mt-1 text-xs text-[#8C847B]">
-            Meta {formatBRL(data.settings.desiredMonthlyIncome)}/mês
+            {t('Meta', 'Meta')} {formatBRL(data.settings.desiredMonthlyIncome)}
+            {t('/mês', '/mes')}
           </div>
         </div>
 
         <div className="p-5 sm:p-6 border-t lg:border-t-0 border-[#E6E2DB]">
-          <div className="text-xs font-medium text-[#6B645C]">Margem líquida média</div>
+          <div className="text-xs font-medium text-[#6B645C]">
+            {t('Margem líquida média', 'Margen neto promedio')}
+          </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-[#1E6F4C] tabular-nums">
             {formatPercent(stats.avgNetMargin)}
           </div>
           <div className="mt-1 text-xs text-[#8C847B]">
-            Sobre preço de varejo atual
+            {t('Sobre preço de varejo atual', 'Sobre precio minorista actual')}
           </div>
         </div>
       </section>
@@ -173,13 +199,13 @@ export function Dashboard({
         <div
           className="inline-flex items-center p-1 bg-[#F3F0EB] rounded-md self-start"
           role="tablist"
-          aria-label="Filtrar receitas"
+          aria-label={t('Filtrar receitas', 'Filtrar recetas')}
         >
           {(
             [
-              { id: 'all', label: `Todas (${data.recipes.length})` },
-              { id: 'final', label: `Finais (${stats.finalCount})` },
-              { id: 'subrecipe', label: `Subreceitas (${stats.subCount})` },
+              { id: 'all', label: `${t('Todas', 'Todas')} (${data.recipes.length})` },
+              { id: 'final', label: `${t('Finais', 'Finales')} (${stats.finalCount})` },
+              { id: 'subrecipe', label: `${t('Subreceitas', 'Subrecetas')} (${stats.subCount})` },
             ] as { id: RecipeFilter; label: string }[]
           ).map((tab) => {
             const active = filter === tab.id;
@@ -208,7 +234,7 @@ export function Dashboard({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar receita ou categoria..."
+            placeholder={t('Buscar receita ou categoria...', 'Buscar receta o categoría...')}
             className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18] placeholder:text-[#8C847B] focus:border-[#5C2A35]"
           />
         </div>
@@ -219,17 +245,20 @@ export function Dashboard({
         <div className="bg-white border border-[#E6E2DB] rounded-lg px-6 py-16 text-center">
           <UtensilsCrossed className="w-8 h-8 text-[#8C847B] mx-auto" />
           <h2 className="mt-3 font-display text-xl font-medium text-[#1F1B18]">
-            Nenhuma receita encontrada
+            {t('Nenhuma receita encontrada', 'No se encontraron recetas')}
           </h2>
           <p className="mt-1 text-sm text-[#6B645C]">
-            Ajuste a busca ou cadastre uma nova receita para calcular custos e preços sugeridos.
+            {t(
+              'Ajuste a busca ou cadastre uma nova receita para calcular custos e preços sugeridos.',
+              'Ajusta la búsqueda o registra una nueva receta para calcular costos y precios sugeridos.'
+            )}
           </p>
           <button
             type="button"
             onClick={onNewRecipe}
             className="mt-5 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] rounded-md transition-colors cursor-pointer"
           >
-            Criar primeira receita
+            {t('Criar primeira receita', 'Crear primera receta')}
           </button>
         </div>
       ) : (
@@ -237,12 +266,15 @@ export function Dashboard({
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {filteredRecipes.map((recipe) => {
             const b = breakdownMap.get(recipe.id)!;
-            const suggested70 = b.suggestedTiers.find((t) => t.marginPercent === 70) || b.suggestedTiers[1] || b.suggestedTiers[0];
+            const suggested70 =
+              b.suggestedTiers.find((tier) => tier.marginPercent === 70) ||
+              b.suggestedTiers[1] ||
+              b.suggestedTiers[0];
             const retailBatch = computeRecipeBatchFinancials(recipe, b, 'varejo');
             const wholesaleBatch = computeRecipeBatchFinancials(recipe, b, 'atacado');
             const channels = [
-              { id: 'varejo' as const, label: 'Varejo', data: retailBatch },
-              { id: 'atacado' as const, label: 'Atacado', data: wholesaleBatch },
+              { id: 'varejo' as const, label: t('Varejo', 'Minorista'), data: retailBatch },
+              { id: 'atacado' as const, label: t('Atacado', 'Mayorista'), data: wholesaleBatch },
             ];
 
             return (
@@ -255,7 +287,7 @@ export function Dashboard({
                   type="button"
                   onClick={() => onEditRecipe(recipe.id)}
                   className="block w-full aspect-[4/3] bg-[#F3F0EB] overflow-hidden relative text-left cursor-pointer"
-                  aria-label={`Editar ${recipe.name}`}
+                  aria-label={`${t('Editar', 'Editar')} ${recipe.name}`}
                 >
                   {recipe.photoUrl ? (
                     <img
@@ -267,7 +299,9 @@ export function Dashboard({
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-[#8C847B] gap-2 bg-gradient-to-br from-[#F3F0EB] to-[#E6E2DB]/50">
                       <UtensilsCrossed className="w-7 h-7 opacity-60" />
-                      <span className="text-xs font-medium">{recipe.category}</span>
+                      <span className="text-xs font-medium">
+                        {translateCategory(recipe.category, lang)}
+                      </span>
                     </div>
                   )}
                 </button>
@@ -275,7 +309,11 @@ export function Dashboard({
                 <div className="p-5 flex-1 flex flex-col">
                   {/* Quiet unboxed metadata line */}
                   <div className="text-xs text-[#6B645C] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                    <span>{recipe.isSubrecipe ? 'Subreceita' : recipe.category}</span>
+                    <span>
+                      {recipe.isSubrecipe
+                        ? t('Subreceita', 'Subreceta')
+                        : translateCategory(recipe.category, lang)}
+                    </span>
                     <span aria-hidden="true">·</span>
                     <span>
                       {formatQty(recipe.yieldQty)} {recipe.yieldUnit}
@@ -283,11 +321,13 @@ export function Dashboard({
                     <span aria-hidden="true">·</span>
                     <span>{recipe.prepTimeMinutes} min</span>
                     <span aria-hidden="true">·</span>
-                    <span>Op. {OP_LABEL[recipe.operationalLevel]}</span>
+                    <span>Op. {translateOpLevel(recipe.operationalLevel, lang)}</span>
                     {recipe.isExample && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="text-[#9A6B25] font-medium">Exemplo fictício</span>
+                        <span className="text-[#9A6B25] font-medium">
+                          {t('Exemplo fictício', 'Ejemplo ficticio')}
+                        </span>
                       </>
                     )}
                   </div>
@@ -304,21 +344,31 @@ export function Dashboard({
 
                   {(b.hasCycle || b.hasIncompatibleUnit) && (
                     <p className="mt-2 text-xs font-medium text-[#A83232]">
-                      {b.hasCycle ? 'Atenção: ciclo detectado em subreceita.' : 'Atenção: ingrediente com unidade incompatível.'}
+                      {b.hasCycle
+                        ? t(
+                            'Atenção: ciclo detectado em subreceita.',
+                            'Atención: ciclo detectado en subreceta.'
+                          )
+                        : t(
+                            'Atenção: ingrediente com unidade incompatível.',
+                            'Atención: ingrediente con unidad incompatible.'
+                          )}
                     </p>
                   )}
 
                   {/* Pricing rows separated by hairline dividers */}
                   <div className="mt-4 pt-4 border-t border-[#E6E2DB] space-y-2.5 text-sm">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[#6B645C]">Custo por {recipe.yieldUnit}</span>
+                      <span className="text-[#6B645C]">
+                        {t('Custo por', 'Costo por')} {recipe.yieldUnit}
+                      </span>
                       <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
                         {formatBRL(b.unitCost)}
                       </span>
                     </div>
 
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[#6B645C]">Sugerido (70%)</span>
+                      <span className="text-[#6B645C]">{t('Sugerido (70%)', 'Sugerido (70%)')}</span>
                       <span className="font-mono font-medium text-[#5C2A35] tabular-nums">
                         {formatBRL(suggested70.perUnit)}
                       </span>
@@ -330,14 +380,15 @@ export function Dashboard({
                         <div className="space-y-0.5">
                           <div className="flex items-baseline justify-between gap-2">
                             <span className="font-medium text-[#1F1B18]">
-                              Lote base ({formatQty(recipe.yieldQty)} {recipe.yieldUnit})
+                              {t('Lote base', 'Lote base')} ({formatQty(recipe.yieldQty)}{' '}
+                              {recipe.yieldUnit})
                             </span>
                             <span className="font-mono text-[11px] text-[#6B645C] tabular-nums">
-                              Direto {formatBRL(retailBatch.directCostWithoutLabor)}
+                              {t('Direto', 'Directo')} {formatBRL(retailBatch.directCostWithoutLabor)}
                             </span>
                           </div>
                           <div className="flex items-baseline justify-between gap-2 text-[11px] text-[#8C847B]">
-                            <span>MO est. (−20% a +30%)</span>
+                            <span>{t('MO est. (−20% a +30%)', 'MO est. (−20% a +30%)')}</span>
                             <span className="font-mono tabular-nums">
                               {formatBRLRange(
                                 retailBatch.scenarios.laborMin,
@@ -371,7 +422,10 @@ export function Dashboard({
                                       className={`w-3.5 h-3.5 shrink-0 ${
                                         isSevere ? 'text-[#A83232]' : 'text-[#9A6B25]'
                                       }`}
-                                      aria-label={`${label}: não cobre MO no cenário pessimista`}
+                                      aria-label={`${label}: ${t(
+                                        'não cobre MO no cenário pessimista',
+                                        'no cubre MO en el escenario pesimista'
+                                      )}`}
                                     />
                                   )}
                                 </div>
@@ -379,7 +433,7 @@ export function Dashboard({
                                 <div className="p-2.5 space-y-2 flex-1">
                                   <div>
                                     <div className="text-[10px] text-[#8C847B]">
-                                      Preço/{recipe.yieldUnit}
+                                      {t('Preço', 'Precio')}/{recipe.yieldUnit}
                                     </div>
                                     <div className="font-mono text-sm font-semibold text-[#1F1B18] tabular-nums">
                                       {ch.hasSalePrice ? formatBRL(ch.unitSalePrice) : '—'}
@@ -387,14 +441,18 @@ export function Dashboard({
                                   </div>
 
                                   <div>
-                                    <div className="text-[10px] text-[#8C847B]">Total venda</div>
+                                    <div className="text-[10px] text-[#8C847B]">
+                                      {t('Total venda', 'Total venta')}
+                                    </div>
                                     <div className="font-mono text-xs font-semibold text-[#5C2A35] tabular-nums">
                                       {ch.hasSalePrice ? formatBRL(ch.totalSale) : '—'}
                                     </div>
                                   </div>
 
                                   <div className="pt-1.5 border-t border-dashed border-[#E6E2DB]">
-                                    <div className="text-[10px] text-[#8C847B]">Lucro (faixa)</div>
+                                    <div className="text-[10px] text-[#8C847B]">
+                                      {t('Lucro (faixa)', 'Ganancia (rango)')}
+                                    </div>
                                     {ch.hasSalePrice ? (
                                       <div
                                         className={`font-mono text-[11px] font-semibold tabular-nums leading-snug ${
@@ -409,16 +467,16 @@ export function Dashboard({
                                         </div>
                                       </div>
                                     ) : (
-                                      <div className="text-[11px] text-[#8C847B]">Não definido</div>
+                                      <div className="text-[11px] text-[#8C847B]">
+                                        {t('Não definido', 'No definido')}
+                                      </div>
                                     )}
                                   </div>
                                 </div>
 
-                                <div
-                                  className={`px-2.5 py-2 border-t border-[#BCDCC9] bg-[#EAF4EF]`}
-                                >
+                                <div className="px-2.5 py-2 border-t border-[#BCDCC9] bg-[#EAF4EF]">
                                   <div className="text-[10px] font-medium text-[#17573B]">
-                                    No bolso
+                                    {t('No bolso', 'En el bolsillo')}
                                   </div>
                                   <div
                                     className={`font-mono text-xs font-semibold tabular-nums ${
@@ -452,11 +510,20 @@ export function Dashboard({
                               <span>
                                 <strong>{label}:</strong>{' '}
                                 {ch.scenarios.directCostUncovered
-                                  ? 'não cobre nem o custo direto certo.'
+                                  ? t(
+                                      'não cobre nem o custo direto certo.',
+                                      'no cubre ni el costo directo cierto.'
+                                    )
                                   : ch.scenarios.realisticUncovered
-                                    ? 'não cobre a MO realista nem pessimista.'
-                                    : 'não cobre a MO no cenário pessimista (+30%).'}{' '}
-                                Mín.:{' '}
+                                    ? t(
+                                        'não cobre a MO realista nem pessimista.',
+                                        'no cubre la MO realista ni pesimista.'
+                                      )
+                                    : t(
+                                        'não cobre a MO no cenário pessimista (+30%).',
+                                        'no cubre la MO en el escenario pesimista (+30%).'
+                                      )}{' '}
+                                {t('Mín.:', 'Mín.:')}{' '}
                                 <strong className="font-mono tabular-nums">
                                   {formatBRL(ch.scenarios.minUnitPriceForPessimistic)}/
                                   {recipe.yieldUnit}
@@ -478,7 +545,7 @@ export function Dashboard({
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C2A35] hover:text-[#471F28] transition-colors cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" />
-                        <span>Editar</span>
+                        <span>{t('Editar', 'Editar')}</span>
                       </button>
 
                       <button
@@ -487,7 +554,7 @@ export function Dashboard({
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B645C] hover:text-[#1F1B18] transition-colors cursor-pointer"
                       >
                         <FileText className="w-3.5 h-3.5" />
-                        <span>Ficha</span>
+                        <span>{t('Ficha', 'Ficha')}</span>
                       </button>
 
                       <button
@@ -496,7 +563,7 @@ export function Dashboard({
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E6F4C] hover:text-[#17573B] transition-colors cursor-pointer"
                       >
                         <ChefHat className="w-3.5 h-3.5" />
-                        <span>Produzi</span>
+                        <span>{t('Produzi', 'Produje')}</span>
                       </button>
                     </div>
 
@@ -504,8 +571,8 @@ export function Dashboard({
                       <button
                         type="button"
                         onClick={() => onDuplicateRecipe(recipe.id)}
-                        title="Duplicar receita"
-                        aria-label={`Duplicar ${recipe.name}`}
+                        title={t('Duplicar receita', 'Duplicar receta')}
+                        aria-label={`${t('Duplicar', 'Duplicar')} ${recipe.name}`}
                         className="p-1.5 text-[#8C847B] hover:text-[#1F1B18] hover:bg-[#F3F0EB] rounded transition-colors cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5" />
@@ -513,8 +580,8 @@ export function Dashboard({
                       <button
                         type="button"
                         onClick={() => onDeleteRecipe(recipe.id)}
-                        title="Excluir receita"
-                        aria-label={`Excluir ${recipe.name}`}
+                        title={t('Excluir receita', 'Eliminar receta')}
+                        aria-label={`${t('Excluir', 'Eliminar')} ${recipe.name}`}
                         className="p-1.5 text-[#8C847B] hover:text-[#A83232] hover:bg-[#FBECEC] rounded transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

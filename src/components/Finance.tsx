@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatBRL, formatDateBR } from '../lib/calc';
+import { useI18n, type Language } from '../lib/i18n';
 import type { FinanceEntry, FinanceEntryType } from '../types';
 
 interface FinanceProps {
@@ -43,6 +44,23 @@ const DEFAULT_CATEGORIES = [
   'Outros',
 ];
 
+const CATEGORY_ES_MAP: Record<string, string> = {
+  'Vendas / Encomendas': 'Ventas / Encargos',
+  Ingredientes: 'Ingredientes',
+  Embalagens: 'Embalajes',
+  'Energia / Gás / Água': 'Energía / Gas / Agua',
+  'Entrega / Frete': 'Envío / Flete',
+  Marketing: 'Marketing',
+  Equipamentos: 'Equipos',
+  'Pró-labore': 'Sueldo propio',
+  Outros: 'Otros',
+};
+
+function translateFinanceCategory(cat: string, lang: Language): string {
+  if (lang === 'pt') return cat;
+  return CATEGORY_ES_MAP[cat] ?? cat;
+}
+
 function currentMonthKey(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -54,9 +72,9 @@ function shiftMonth(monthKey: string, delta: number): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function formatMonthLabel(monthKey: string): string {
+function formatMonthLabel(monthKey: string, lang: Language): string {
   const [y, m] = monthKey.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString('pt-BR', {
+  return new Date(y, m - 1, 1).toLocaleDateString(lang === 'es' ? 'es' : 'pt-BR', {
     month: 'long',
     year: 'numeric',
   });
@@ -82,6 +100,7 @@ export function Finance({
   onSaveEntry,
   onDeleteEntry,
 }: FinanceProps) {
+  const { t, lang } = useI18n();
   const [monthKey, setMonthKey] = useState<string>(currentMonthKey());
   const [typeFilter, setTypeFilter] = useState<'all' | FinanceEntryType>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -111,8 +130,8 @@ export function Finance({
     for (const e of entries) {
       if (e.category.trim()) set.add(e.category.trim());
     }
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [entries]);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, lang === 'es' ? 'es' : 'pt-BR'));
+  }, [entries, lang]);
 
   const visibleEntries = useMemo(
     () =>
@@ -187,16 +206,16 @@ export function Finance({
     ev.preventDefault();
     if (saving) return;
     if (!description.trim()) {
-      setFormError('Informe a descrição do lançamento.');
+      setFormError(t('Informe a descrição do lançamento.', 'Ingresa la descripción del movimiento.'));
       return;
     }
     const parsed = parseLocaleNumber(amount);
     if (!Number.isFinite(parsed) || parsed <= 0) {
-      setFormError('Informe um valor maior que zero.');
+      setFormError(t('Informe um valor maior que zero.', 'Ingresa un importe mayor que cero.'));
       return;
     }
     if (!date) {
-      setFormError('Informe a data do lançamento.');
+      setFormError(t('Informe a data do lançamento.', 'Ingresa la fecha del movimiento.'));
       return;
     }
 
@@ -216,7 +235,7 @@ export function Finance({
     setSaving(false);
 
     if (!res.ok) {
-      setFormError(res.error || 'Não foi possível salvar o lançamento.');
+      setFormError(res.error || t('Não foi possível salvar o lançamento.', 'No se pudo guardar el movimiento.'));
       return;
     }
     setFormOpen(false);
@@ -241,10 +260,13 @@ export function Finance({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#1F1B18]">
-            Financeiro
+            {t('Financeiro', 'Finanzas')}
           </h1>
           <p className="mt-1 text-sm text-[#6B645C]">
-            Receitas, despesas, saldo do mês e contas a pagar ou receber em aberto.
+            {t(
+              'Receitas, despesas, saldo do mês e contas a pagar ou receber em aberto.',
+              'Ingresos, gastos, saldo del mes y cuentas pendientes por pagar o cobrar.'
+            )}
           </p>
         </div>
 
@@ -256,7 +278,7 @@ export function Finance({
             className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-[#1F1B18] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md transition-colors disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span>Atualizar</span>
+            <span>{t('Atualizar', 'Actualizar')}</span>
           </button>
           <button
             type="button"
@@ -264,7 +286,7 @@ export function Finance({
             disabled={!tablesReady}
             className="px-3.5 py-2 text-sm font-medium text-[#1F1B18] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] disabled:opacity-50 rounded-md cursor-pointer"
           >
-            + Despesa
+            {t('+ Despesa', '+ Gasto')}
           </button>
           <button
             type="button"
@@ -273,15 +295,19 @@ export function Finance({
             className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:opacity-50 rounded-md cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Nova receita</span>
+            <span>{t('Nova receita', 'Nuevo ingreso')}</span>
           </button>
         </div>
       </div>
 
       {!tablesReady && (
         <div className="px-4 py-3 bg-[#FBF4E7] border border-[#E6D0A7] rounded-md text-sm text-[#7A5318]">
-          As tabelas dos novos módulos ainda não foram criadas no Supabase. Execute{' '}
-          <code className="font-mono text-xs">supabase/modulos.sql</code> no SQL Editor.
+          {t(
+            'As tabelas dos novos módulos ainda não foram criadas no Supabase. Execute ',
+            'Las tablas de los nuevos módulos aún no se crearon en Supabase. Ejecuta '
+          )}
+          <code className="font-mono text-xs">supabase/modulos.sql</code>
+          {t(' no SQL Editor.', ' en el SQL Editor.')}
         </div>
       )}
 
@@ -291,18 +317,18 @@ export function Finance({
           <button
             type="button"
             onClick={() => setMonthKey(shiftMonth(monthKey, -1))}
-            aria-label="Mês anterior"
+            aria-label={t('Mês anterior', 'Mes anterior')}
             className="p-2 bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <span className="text-sm font-semibold text-[#1F1B18] min-w-[160px] text-center capitalize">
-            {formatMonthLabel(monthKey)}
+            {formatMonthLabel(monthKey, lang)}
           </span>
           <button
             type="button"
             onClick={() => setMonthKey(shiftMonth(monthKey, 1))}
-            aria-label="Próximo mês"
+            aria-label={t('Próximo mês', 'Próximo mes')}
             className="p-2 bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
@@ -313,7 +339,7 @@ export function Finance({
               onClick={() => setMonthKey(currentMonthKey())}
               className="px-3 py-1.5 text-xs font-medium text-[#5C2A35] hover:underline cursor-pointer"
             >
-              Mês atual
+              {t('Mês atual', 'Mes actual')}
             </button>
           )}
         </div>
@@ -325,7 +351,9 @@ export function Finance({
             className="text-xs font-medium text-[#9A6B25] hover:underline cursor-pointer"
           >
             {openTotalCount}{' '}
-            {openTotalCount === 1 ? 'conta em aberto no geral' : 'contas em aberto no geral'}
+            {openTotalCount === 1
+              ? t('conta em aberto no geral', 'cuenta pendiente en total')
+              : t('contas em aberto no geral', 'cuentas pendientes en total')}
           </button>
         )}
       </div>
@@ -333,31 +361,37 @@ export function Finance({
       {/* KPI Strip */}
       <section className="bg-white border border-[#E6E2DB] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#E6E2DB]">
         <div className="p-4 sm:p-5">
-          <div className="text-xs font-medium text-[#6B645C]">Receitas do mês</div>
+          <div className="text-xs font-medium text-[#6B645C]">
+            {t('Receitas do mês', 'Ingresos del mes')}
+          </div>
           <div className="mt-1.5 font-mono text-2xl font-semibold text-[#1E6F4C] tabular-nums">
             {formatBRL(summary.revenueTotal)}
           </div>
           {summary.openReceivable > 0 && (
             <div className="mt-1 text-xs text-[#9A6B25] font-mono tabular-nums">
-              {formatBRL(summary.openReceivable)} a receber
+              {formatBRL(summary.openReceivable)} {t('a receber', 'por cobrar')}
             </div>
           )}
         </div>
 
         <div className="p-4 sm:p-5">
-          <div className="text-xs font-medium text-[#6B645C]">Despesas do mês</div>
+          <div className="text-xs font-medium text-[#6B645C]">
+            {t('Despesas do mês', 'Gastos del mes')}
+          </div>
           <div className="mt-1.5 font-mono text-2xl font-semibold text-[#A83232] tabular-nums">
             {formatBRL(summary.expenseTotal)}
           </div>
           {summary.openPayable > 0 && (
             <div className="mt-1 text-xs text-[#9A6B25] font-mono tabular-nums">
-              {formatBRL(summary.openPayable)} a pagar
+              {formatBRL(summary.openPayable)} {t('a pagar', 'por pagar')}
             </div>
           )}
         </div>
 
         <div className="p-4 sm:p-5 border-t lg:border-t-0 border-[#E6E2DB]">
-          <div className="text-xs font-medium text-[#6B645C]">Saldo do mês</div>
+          <div className="text-xs font-medium text-[#6B645C]">
+            {t('Saldo do mês', 'Saldo del mes')}
+          </div>
           <div
             className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
               summary.balance >= 0 ? 'text-[#1F1B18]' : 'text-[#A83232]'
@@ -365,15 +399,21 @@ export function Finance({
           >
             {formatBRL(summary.balance)}
           </div>
-          <div className="mt-1 text-xs text-[#8C847B]">Receitas − despesas</div>
+          <div className="mt-1 text-xs text-[#8C847B]">
+            {t('Receitas − despesas', 'Ingresos − gastos')}
+          </div>
         </div>
 
         <div className="p-4 sm:p-5 border-t lg:border-t-0 border-[#E6E2DB]">
-          <div className="text-xs font-medium text-[#6B645C]">Em aberto (mês)</div>
+          <div className="text-xs font-medium text-[#6B645C]">
+            {t('Em aberto (mês)', 'Pendiente (mes)')}
+          </div>
           <div className="mt-1.5 font-mono text-2xl font-semibold text-[#9A6B25] tabular-nums">
             {formatBRL(summary.openReceivable + summary.openPayable)}
           </div>
-          <div className="mt-1 text-xs text-[#8C847B]">A receber e a pagar</div>
+          <div className="mt-1 text-xs text-[#8C847B]">
+            {t('A receber e a pagar', 'Por cobrar y por pagar')}
+          </div>
         </div>
       </section>
 
@@ -382,9 +422,9 @@ export function Finance({
         <div className="inline-flex items-center p-1 bg-[#F3F0EB] rounded-md">
           {(
             [
-              { id: 'all', label: 'Todos' },
-              { id: 'receita', label: 'Receitas' },
-              { id: 'despesa', label: 'Despesas' },
+              { id: 'all', label: t('Todos', 'Todos') },
+              { id: 'receita', label: t('Receitas', 'Ingresos') },
+              { id: 'despesa', label: t('Despesas', 'Gastos') },
             ] as const
           ).map((tab) => (
             <button
@@ -405,9 +445,9 @@ export function Finance({
         <div className="inline-flex items-center p-1 bg-[#F3F0EB] rounded-md">
           {(
             [
-              { id: 'all', label: 'Todos' },
-              { id: 'paid', label: 'Pago' },
-              { id: 'open', label: 'Em aberto' },
+              { id: 'all', label: t('Todos', 'Todos') },
+              { id: 'paid', label: t('Pago', 'Pagado') },
+              { id: 'open', label: t('Em aberto', 'Pendiente') },
             ] as const
           ).map((tab) => (
             <button
@@ -426,15 +466,15 @@ export function Finance({
         </div>
 
         <select
-          aria-label="Filtrar por categoria"
+          aria-label={t('Filtrar por categoria', 'Filtrar por categoría')}
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="h-9 px-3 text-xs bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
         >
-          <option value="all">Todas as categorias</option>
+          <option value="all">{t('Todas as categorias', 'Todas las categorías')}</option>
           {categories.map((cat) => (
             <option key={cat} value={cat}>
-              {cat}
+              {translateFinanceCategory(cat, lang)}
             </option>
           ))}
         </select>
@@ -445,9 +485,14 @@ export function Finance({
         {visibleEntries.length === 0 ? (
           <div className="py-12 px-4 text-center space-y-2">
             <Wallet className="w-7 h-7 text-[#8C847B] mx-auto" />
-            <p className="text-sm font-medium text-[#1F1B18]">Nenhum lançamento neste filtro.</p>
+            <p className="text-sm font-medium text-[#1F1B18]">
+              {t('Nenhum lançamento neste filtro.', 'No hay movimientos para este filtro.')}
+            </p>
             <p className="text-xs text-[#6B645C]">
-              Adicione uma receita ou despesa acima, ou use &ldquo;Lançar receita&rdquo; nos pedidos entregues.
+              {t(
+                'Adicione uma receita ou despesa acima, ou use “Lançar receita” nos pedidos entregues.',
+                'Agrega un ingreso o gasto arriba, o usa “Registrar ingreso” en los pedidos entregados.'
+              )}
             </p>
           </div>
         ) : (
@@ -455,12 +500,12 @@ export function Finance({
             <table className="w-full text-left border-collapse min-w-[680px]">
               <thead>
                 <tr className="border-b border-[#E6E2DB] bg-[#FAF9F7] text-xs font-medium text-[#6B645C]">
-                  <th className="py-3 px-4">Data</th>
-                  <th className="py-3 px-3">Descrição</th>
-                  <th className="py-3 px-3">Categoria</th>
-                  <th className="py-3 px-3 text-right">Valor</th>
-                  <th className="py-3 px-3">Situação</th>
-                  <th className="py-3 px-4 text-right">Ações</th>
+                  <th className="py-3 px-4">{t('Data', 'Fecha')}</th>
+                  <th className="py-3 px-3">{t('Descrição', 'Descripción')}</th>
+                  <th className="py-3 px-3">{t('Categoria', 'Categoría')}</th>
+                  <th className="py-3 px-3 text-right">{t('Valor', 'Importe')}</th>
+                  <th className="py-3 px-3">{t('Situação', 'Estado')}</th>
+                  <th className="py-3 px-4 text-right">{t('Ações', 'Acciones')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E6E2DB] text-sm">
@@ -478,7 +523,7 @@ export function Finance({
                       )}
                     </td>
                     <td className="py-3 px-3 text-xs text-[#6B645C]">
-                      {entry.category || '—'}
+                      {entry.category ? translateFinanceCategory(entry.category, lang) : '—'}
                     </td>
                     <td
                       className={`py-3 px-3 text-right font-mono tabular-nums font-semibold whitespace-nowrap ${
@@ -498,11 +543,11 @@ export function Finance({
                       >
                         {entry.paid
                           ? entry.type === 'receita'
-                            ? 'Recebido'
-                            : 'Pago'
+                            ? t('Recebido', 'Cobrado')
+                            : t('Pago', 'Pagado')
                           : entry.type === 'receita'
-                            ? 'A receber'
-                            : 'A pagar'}
+                            ? t('A receber', 'Por cobrar')
+                            : t('A pagar', 'Por pagar')}
                       </button>
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -510,7 +555,7 @@ export function Finance({
                         <button
                           type="button"
                           onClick={() => openEdit(entry)}
-                          aria-label={`Editar ${entry.description}`}
+                          aria-label={t(`Editar ${entry.description}`, `Editar ${entry.description}`)}
                           className="p-1.5 text-[#6B645C] hover:text-[#5C2A35] hover:bg-[#F6EEF0] rounded cursor-pointer"
                         >
                           <Pencil className="w-4 h-4" />
@@ -518,7 +563,7 @@ export function Finance({
                         <button
                           type="button"
                           onClick={() => onDeleteEntry(entry)}
-                          aria-label={`Excluir ${entry.description}`}
+                          aria-label={t(`Excluir ${entry.description}`, `Eliminar ${entry.description}`)}
                           className="p-1.5 text-[#6B645C] hover:text-[#A83232] hover:bg-[#FBECEC] rounded cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -546,13 +591,15 @@ export function Finance({
           >
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-                {editingId ? 'Editar lançamento' : 'Novo lançamento'}
+                {editingId
+                  ? t('Editar lançamento', 'Editar movimiento')
+                  : t('Novo lançamento', 'Nuevo movimiento')}
               </h2>
               <button
                 type="button"
                 onClick={() => setFormOpen(false)}
                 className="p-1 text-[#8C847B] hover:text-[#1F1B18] cursor-pointer"
-                aria-label="Fechar"
+                aria-label={t('Fechar', 'Cerrar')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -567,18 +614,22 @@ export function Finance({
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#6B645C] mb-1">Tipo</label>
+                  <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                    {t('Tipo', 'Tipo')}
+                  </label>
                   <select
                     value={type}
                     onChange={(e) => setType(e.target.value as FinanceEntryType)}
                     className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                   >
-                    <option value="receita">Receita</option>
-                    <option value="despesa">Despesa</option>
+                    <option value="receita">{t('Receita', 'Ingreso')}</option>
+                    <option value="despesa">{t('Despesa', 'Gasto')}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#6B645C] mb-1">Data *</label>
+                  <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                    {t('Data *', 'Fecha *')}
+                  </label>
                   <input
                     type="date"
                     value={date}
@@ -589,19 +640,26 @@ export function Finance({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#6B645C] mb-1">Descrição *</label>
+                <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                  {t('Descrição *', 'Descripción *')}
+                </label>
                 <input
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Ex.: Encomenda de aniversário / Compra de farinha"
+                  placeholder={t(
+                    'Ex.: Encomenda de aniversário / Compra de farinha',
+                    'Ej.: Encargo de cumpleaños / Compra de harina'
+                  )}
                   className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#6B645C] mb-1">Valor (R$) *</label>
+                  <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                    {t('Valor (R$) *', 'Importe (R$) *')}
+                  </label>
                   <input
                     type="number"
                     min="0.01"
@@ -613,7 +671,9 @@ export function Finance({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#6B645C] mb-1">Categoria</label>
+                  <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                    {t('Categoria', 'Categoría')}
+                  </label>
                   <input
                     type="text"
                     list="finance-categories"
@@ -636,16 +696,20 @@ export function Finance({
                   onChange={(e) => setPaid(e.target.checked)}
                   className="w-4 h-4 rounded accent-[#5C2A35]"
                 />
-                <span>{type === 'receita' ? 'Já recebido' : 'Já pago'}</span>
+                <span>
+                  {type === 'receita' ? t('Já recebido', 'Ya cobrado') : t('Já pago', 'Ya pagado')}
+                </span>
               </label>
 
               <div>
-                <label className="block text-xs font-medium text-[#6B645C] mb-1">Observações</label>
+                <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                  {t('Observações', 'Observaciones')}
+                </label>
                 <input
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Forma de pagamento, referência..."
+                  placeholder={t('Forma de pagamento, referência...', 'Forma de pago, referencia...')}
                   className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
               </div>
@@ -657,14 +721,18 @@ export function Finance({
                 onClick={() => setFormOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-[#6B645C] hover:text-[#1F1B18] cursor-pointer"
               >
-                Cancelar
+                {t('Cancelar', 'Cancelar')}
               </button>
               <button
                 type="submit"
                 disabled={saving}
                 className="px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:opacity-60 rounded-md cursor-pointer"
               >
-                {saving ? 'Salvando...' : editingId ? 'Salvar alterações' : 'Salvar lançamento'}
+                {saving
+                  ? t('Salvando...', 'Guardando...')
+                  : editingId
+                    ? t('Salvar alterações', 'Guardar cambios')
+                    : t('Salvar lançamento', 'Guardar movimiento')}
               </button>
             </div>
           </form>

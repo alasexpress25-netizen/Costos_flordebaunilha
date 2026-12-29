@@ -27,6 +27,14 @@ import {
   formatBRLRange,
   formatDurationMinutes,
 } from '../lib/production';
+import {
+  translateCategory,
+  translateChannelLabel,
+  translateLaborLevel,
+  translateOpLevel,
+  translateScenarioLabel,
+  useI18n,
+} from '../lib/i18n';
 import { dataUrlToBlob, uploadRecipePhotoToR2 } from '../lib/r2Upload';
 import { compressImageFile } from '../lib/state';
 import type {
@@ -78,6 +86,7 @@ export function RecipeEditor({
   onR2PhotoUploaded,
   onNotify,
 }: RecipeEditorProps) {
+  const { lang, t } = useI18n();
   const [validationError, setValidationError] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoNotice, setPhotoNotice] = useState<string | null>(null);
@@ -128,7 +137,12 @@ export function RecipeEditor({
   const handleAddIngredient = () => {
     const first = ingredientCatalog[0] || data.ingredients[0];
     if (!first) {
-      setValidationError('Cadastre ao menos um ingrediente antes de adicioná-lo à receita.');
+      setValidationError(
+        t(
+          'Cadastre ao menos um ingrediente antes de adicioná-lo à receita.',
+          'Registra al menos un ingrediente antes de agregarlo a la receta.'
+        )
+      );
       return;
     }
     update({
@@ -142,7 +156,12 @@ export function RecipeEditor({
   const handleAddPackaging = () => {
     const first = packagingCatalog[0] || data.ingredients[0];
     if (!first) {
-      setValidationError('Cadastre uma embalagem em Gerenciar Cadastro primeiro.');
+      setValidationError(
+        t(
+          'Cadastre uma embalagem em Gerenciar Cadastro primeiro.',
+          'Registra un embalaje en Gestionar registro primero.'
+        )
+      );
       return;
     }
     update({
@@ -156,7 +175,12 @@ export function RecipeEditor({
   const handleAddSubrecipe = () => {
     const firstValid = subrecipeOptions.find((o) => !o.blocked);
     if (!firstValid) {
-      setValidationError('Não há outras receitas disponíveis sem criar ciclo.');
+      setValidationError(
+        t(
+          'Não há outras receitas disponíveis sem criar ciclo.',
+          'No hay otras recetas disponibles sin crear un ciclo.'
+        )
+      );
       return;
     }
     update({
@@ -177,21 +201,34 @@ export function RecipeEditor({
       if (uploadRes.ok && uploadRes.publicUrl) {
         onR2PhotoUploaded?.(uploadRes.publicUrl);
         update({ photoUrl: uploadRes.publicUrl });
-        onNotify?.('Foto enviada para o Cloudflare R2.');
+        onNotify?.(t('Foto enviada para o Cloudflare R2.', 'Foto enviada a Cloudflare R2.'));
         return;
       }
 
       if (uploadRes.notConfigured) {
         update({ photoUrl: dataUrl });
         setPhotoNotice(
-          'R2 não configurado — foto salva em base64. Configure a Edge Function assinar-upload-foto para usar o Cloudflare R2.'
+          t(
+            'R2 não configurado — foto salva em base64. Configure a Edge Function assinar-upload-foto para usar o Cloudflare R2.',
+            'R2 no configurado — foto guardada en base64. Configura la Edge Function assinar-upload-foto para usar Cloudflare R2.'
+          )
         );
         return;
       }
 
-      setPhotoError(uploadRes.error || 'Falha ao enviar foto para o R2. Foto anterior mantida.');
+      setPhotoError(
+        uploadRes.error ||
+          t(
+            'Falha ao enviar foto para o R2. Foto anterior mantida.',
+            'Error al enviar la foto a R2. Se mantuvo la foto anterior.'
+          )
+      );
     } catch (err) {
-      setPhotoError(err instanceof Error ? err.message : 'Falha ao carregar imagem.');
+      setPhotoError(
+        err instanceof Error
+          ? err.message
+          : t('Falha ao carregar imagem.', 'Error al cargar la imagen.')
+      );
     } finally {
       setUploadingPhoto(false);
     }
@@ -199,23 +236,37 @@ export function RecipeEditor({
 
   const handleSave = () => {
     if (uploadingPhoto) {
-      setValidationError('Aguarde o envio da foto...');
+      setValidationError(t('Aguarde o envio da foto...', 'Espera mientras se sube la foto...'));
       return;
     }
     if (!draft.name.trim()) {
-      setValidationError('Informe um nome para a receita antes de salvar.');
+      setValidationError(
+        t('Informe um nome para a receita antes de salvar.', 'Ingresa un nombre para la receta antes de guardar.')
+      );
       return;
     }
     if (draft.yieldQty <= 0) {
-      setValidationError('O rendimento precisa ser maior que zero.');
+      setValidationError(
+        t('O rendimento precisa ser maior que zero.', 'El rendimiento debe ser mayor que cero.')
+      );
       return;
     }
     if (draft.ingredients.length === 0 && draft.subrecipes.length === 0) {
-      setValidationError('Adicione pelo menos um ingrediente ou subreceita para salvar a receita.');
+      setValidationError(
+        t(
+          'Adicione pelo menos um ingrediente ou subreceita para salvar a receita.',
+          'Agrega al menos un ingrediente o subreceta para guardar la receta.'
+        )
+      );
       return;
     }
     if (breakdown.hasCycle) {
-      setValidationError('Não é possível salvar: uma subreceita está criando uma referência circular.');
+      setValidationError(
+        t(
+          'Não é possível salvar: uma subreceita está criando uma referência circular.',
+          'No es posible guardar: una subreceta está creando una referencia circular.'
+        )
+      );
       return;
     }
     setValidationError(null);
@@ -224,10 +275,10 @@ export function RecipeEditor({
 
   const totalCostForShare = Math.max(0.01, breakdown.totalBatchCost);
   const costSegments = [
-    { label: 'Ingredientes e subreceitas', value: breakdown.ingredientsWithWasteCost, color: 'bg-[#5C2A35]' },
-    { label: 'Embalagens', value: breakdown.packagingCost, color: 'bg-[#9A6B25]' },
-    { label: 'Operacional', value: breakdown.operationalCost, color: 'bg-[#6B645C]' },
-    { label: 'Mão de obra', value: breakdown.laborCost, color: 'bg-[#1E6F4C]' },
+    { label: t('Ingredientes e subreceitas', 'Ingredientes y subrecetas'), value: breakdown.ingredientsWithWasteCost, color: 'bg-[#5C2A35]' },
+    { label: t('Embalagens', 'Embalajes'), value: breakdown.packagingCost, color: 'bg-[#9A6B25]' },
+    { label: t('Operacional', 'Operativo'), value: breakdown.operationalCost, color: 'bg-[#6B645C]' },
+    { label: t('Mão de obra', 'Mano de obra'), value: breakdown.laborCost, color: 'bg-[#1E6F4C]' },
   ];
 
   return (
@@ -241,11 +292,11 @@ export function RecipeEditor({
             className="inline-flex items-center gap-1.5 text-sm font-medium text-[#6B645C] hover:text-[#1F1B18] transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Voltar</span>
+            <span>{t('Voltar', 'Volver')}</span>
           </button>
           <span className="text-[#D6D0C7]">/</span>
           <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F1B18]">
-            {isNew ? 'Nova receita' : draft.name || 'Editar receita'}
+            {isNew ? t('Nova receita', 'Nueva receta') : draft.name || t('Editar receita', 'Editar receta')}
           </h1>
         </div>
 
@@ -257,7 +308,7 @@ export function RecipeEditor({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#1E6F4C] bg-white border border-[#BCDCC9] hover:bg-[#EDF6F1] rounded-md transition-colors cursor-pointer whitespace-nowrap"
             >
               <ChefHat className="w-4 h-4" />
-              <span>Produzi</span>
+              <span>{t('Produzi', 'Produje')}</span>
             </button>
           )}
           <button
@@ -266,7 +317,7 @@ export function RecipeEditor({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#1F1B18] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md transition-colors cursor-pointer whitespace-nowrap"
           >
             <FileText className="w-4 h-4" />
-            <span>Ficha técnica</span>
+            <span>{t('Ficha técnica', 'Ficha técnica')}</span>
           </button>
           <button
             type="button"
@@ -275,7 +326,11 @@ export function RecipeEditor({
             className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:opacity-60 disabled:cursor-not-allowed rounded-md transition-colors cursor-pointer whitespace-nowrap"
           >
             <Save className="w-4 h-4" />
-            <span>{uploadingPhoto ? 'Aguarde o envio da foto...' : 'Salvar receita'}</span>
+            <span>
+              {uploadingPhoto
+                ? t('Aguarde o envio da foto...', 'Espera mientras se sube la foto...')
+                : t('Salvar receita', 'Guardar receta')}
+            </span>
           </button>
         </div>
       </div>
@@ -295,8 +350,14 @@ export function RecipeEditor({
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
           <span>
             {breakdown.hasCycle
-              ? 'Referência circular detectada nas subreceitas. Remova a subreceita que aponta para si mesma.'
-              : 'Um ou mais itens estão com unidade incompatível com o cadastro (ex.: ml para um item comprado em unidade). Ajuste a unidade antes de salvar.'}
+              ? t(
+                  'Referência circular detectada nas subreceitas. Remova a subreceita que aponta para si mesma.',
+                  'Se detectó una referencia circular en las subrecetas. Elimina la subreceta que apunta a sí misma.'
+                )
+              : t(
+                  'Um ou mais itens estão com unidade incompatível com o cadastro (ex.: ml para um item comprado em unidade). Ajuste a unidade antes de salvar.',
+                  'Uno o más artículos tienen una unidad incompatible con el registro (ej.: ml para un artículo comprado por unidad). Ajusta la unidad antes de guardar.'
+                )}
           </span>
         </div>
       )}
@@ -307,7 +368,7 @@ export function RecipeEditor({
           {/* Dados básicos + Foto */}
           <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-5">
             <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-              Dados da receita
+              {t('Dados da receita', 'Datos de la receta')}
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-5">
@@ -318,7 +379,7 @@ export function RecipeEditor({
                     <>
                       <img
                         src={draft.photoUrl}
-                        alt={draft.name || 'Foto da receita'}
+                        alt={draft.name || t('Foto da receita', 'Foto de la receta')}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
@@ -330,7 +391,7 @@ export function RecipeEditor({
                           setPhotoNotice(null);
                           update({ photoUrl: '' });
                         }}
-                        aria-label="Remover foto"
+                        aria-label={t('Remover foto', 'Quitar foto')}
                         className="absolute top-2 right-2 p-1 bg-white/90 hover:bg-white text-[#1F1B18] disabled:opacity-50 rounded-md shadow-xs cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -345,7 +406,7 @@ export function RecipeEditor({
                     >
                       <ImagePlus className="w-6 h-6" />
                       <span className="text-xs font-medium">
-                        {uploadingPhoto ? 'Enviando...' : 'Adicionar foto'}
+                        {uploadingPhoto ? t('Enviando...', 'Enviando...') : t('Adicionar foto', 'Agregar foto')}
                       </span>
                     </button>
                   )}
@@ -367,7 +428,7 @@ export function RecipeEditor({
                     onClick={() => fileInputRef.current?.click()}
                     className="text-xs font-medium text-[#5C2A35] hover:underline disabled:opacity-50 cursor-pointer"
                   >
-                    {uploadingPhoto ? 'Enviando foto...' : 'Trocar foto'}
+                    {uploadingPhoto ? t('Enviando foto...', 'Subiendo foto...') : t('Trocar foto', 'Cambiar foto')}
                   </button>
                 )}
                 {photoNotice && (
@@ -380,13 +441,13 @@ export function RecipeEditor({
               <div className="sm:col-span-8 space-y-4">
                 <div>
                   <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                    Nome da receita
+                    {t('Nome da receita', 'Nombre de la receta')}
                   </label>
                   <input
                     type="text"
                     value={draft.name}
                     onChange={(e) => update({ name: e.target.value })}
-                    placeholder="Ex.: Brigadeiro Gourmet de Baunilha"
+                    placeholder={t('Ex.: Brigadeiro Gourmet de Baunilha', 'Ej.: Brigadeiro gourmet de vainilla')}
                     className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                   />
                 </div>
@@ -394,7 +455,7 @@ export function RecipeEditor({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                      Categoria
+                      {t('Categoria', 'Categoría')}
                     </label>
                     <select
                       value={draft.category}
@@ -403,7 +464,7 @@ export function RecipeEditor({
                     >
                       {CATEGORIES.map((c) => (
                         <option key={c} value={c}>
-                          {c}
+                          {translateCategory(c, lang)}
                         </option>
                       ))}
                     </select>
@@ -417,7 +478,7 @@ export function RecipeEditor({
                         onChange={(e) => update({ isSubrecipe: e.target.checked })}
                         className="w-4 h-4 rounded accent-[#5C2A35]"
                       />
-                      <span>É uma subreceita (massa, recheio ou base)</span>
+                      <span>{t('É uma subreceita (massa, recheio ou base)', 'Es una subreceta (masa, relleno o base)')}</span>
                     </label>
                   </div>
                 </div>
@@ -425,7 +486,7 @@ export function RecipeEditor({
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                      Rendimento
+                      {t('Rendimento', 'Rendimiento')}
                     </label>
                     <input
                       type="number"
@@ -438,19 +499,19 @@ export function RecipeEditor({
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                      Unidade rend.
+                      {t('Unidade rend.', 'Unidad rend.')}
                     </label>
                     <input
                       type="text"
                       value={draft.yieldUnit}
                       onChange={(e) => update({ yieldUnit: e.target.value })}
-                      placeholder="un, fatia, disco"
+                      placeholder={t('un, fatia, disco', 'un, porción, disco')}
                       className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                      Tempo (min)
+                      {t('Tempo (min)', 'Tiempo (min)')}
                     </label>
                     <input
                       type="number"
@@ -469,10 +530,13 @@ export function RecipeEditor({
             <div className="pt-4 border-t border-[#E6E2DB] space-y-3">
               <div>
                 <h3 className="text-sm font-semibold text-[#1F1B18]">
-                  Tempos de produção por quantidade (tela Produzi)
+                  {t('Tempos de produção por quantidade (tela Produzi)', 'Tiempos de producción por cantidad (pantalla Produje)')}
                 </h3>
                 <p className="text-xs text-[#6B645C] mt-0.5">
-                  Opcional. Separa o tempo fixo de preparo base, o tempo ativo por {draft.yieldUnit} e o tempo de descanso/espera (que não entra como mão de obra). O campo “Tempo (min)” acima continua sendo usado na precificação base.
+                  {t(
+                    `Opcional. Separa o tempo fixo de preparo base, o tempo ativo por ${draft.yieldUnit} e o tempo de descanso/espera (que não entra como mão de obra). O campo “Tempo (min)” acima continua sendo usado na precificação base.`,
+                    `Opcional. Separa el tiempo fijo de preparación base, el tiempo activo por ${draft.yieldUnit} y el tiempo de descanso/espera (que no cuenta como mano de obra). El campo “Tiempo (min)” de arriba sigue usándose en el cálculo base.`
+                  )}
                 </p>
               </div>
 
@@ -482,7 +546,7 @@ export function RecipeEditor({
                     htmlFor="recipe-fixed-active-min"
                     className="block text-xs font-medium text-[#6B645C] mb-1"
                   >
-                    Tempo fixo ativo (min)
+                    {t('Tempo fixo ativo (min)', 'Tiempo fijo activo (min)')}
                   </label>
                   <input
                     id="recipe-fixed-active-min"
@@ -496,11 +560,11 @@ export function RecipeEditor({
                         fixedActiveMinutes: raw === '' ? null : Math.max(0, parseFloat(raw) || 0),
                       });
                     }}
-                    placeholder="Ex.: 30"
+                    placeholder={t('Ex.: 30', 'Ej.: 30')}
                     className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                   />
                   <span className="mt-1 block text-[11px] text-[#8C847B]">
-                    Massa, preparo base, organização
+                    {t('Massa, preparo base, organização', 'Masa, preparación base, organización')}
                   </span>
                 </div>
 
@@ -509,7 +573,7 @@ export function RecipeEditor({
                     htmlFor="recipe-active-per-unit-min"
                     className="block text-xs font-medium text-[#6B645C] mb-1"
                   >
-                    Tempo ativo por {draft.yieldUnit} (min)
+                    {t(`Tempo ativo por ${draft.yieldUnit} (min)`, `Tiempo activo por ${draft.yieldUnit} (min)`)}
                   </label>
                   <input
                     id="recipe-active-per-unit-min"
@@ -523,11 +587,11 @@ export function RecipeEditor({
                         activeMinutesPerUnit: raw === '' ? null : Math.max(0, parseFloat(raw) || 0),
                       });
                     }}
-                    placeholder="Ex.: 2,5"
+                    placeholder={t('Ex.: 2,5', 'Ej.: 2,5')}
                     className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                   />
                   <span className="mt-1 block text-[11px] text-[#8C847B]">
-                    Cortar, modelar, fritar, decorar
+                    {t('Cortar, modelar, fritar, decorar', 'Cortar, moldear, freír, decorar')}
                   </span>
                 </div>
 
@@ -536,7 +600,7 @@ export function RecipeEditor({
                     htmlFor="recipe-rest-min"
                     className="block text-xs font-medium text-[#6B645C] mb-1"
                   >
-                    Tempo de descanso/espera (min)
+                    {t('Tempo de descanso/espera (min)', 'Tiempo de descanso/espera (min)')}
                   </label>
                   <input
                     id="recipe-rest-min"
@@ -550,11 +614,11 @@ export function RecipeEditor({
                         restMinutes: raw === '' ? null : Math.max(0, parseFloat(raw) || 0),
                       });
                     }}
-                    placeholder="Ex.: 120"
+                    placeholder={t('Ex.: 120', 'Ej.: 120')}
                     className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                   />
                   <span className="mt-1 block text-[11px] text-[#8C847B]">
-                    Não conta como mão de obra
+                    {t('Não conta como mão de obra', 'No cuenta como mano de obra')}
                   </span>
                 </div>
               </div>
@@ -569,7 +633,9 @@ export function RecipeEditor({
                 return (
                   <div className="px-3.5 py-2.5 bg-[#FAF9F7] border border-[#E6E2DB] rounded-md text-xs text-[#6B645C] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="font-medium text-[#1F1B18]">Simulação de tempo ativo:</span>
+                      <span className="font-medium text-[#1F1B18]">
+                        {t('Simulação de tempo ativo:', 'Simulación de tiempo activo:')}
+                      </span>
                       <span className="font-mono tabular-nums">
                         {formatQty(y * 0.25)} {draft.yieldUnit} = {formatDurationMinutes(tQuarter.activeMinutes)}
                       </span>
@@ -585,7 +651,7 @@ export function RecipeEditor({
                         <>
                           <span aria-hidden="true">·</span>
                           <span className="text-[#8C847B]">
-                            Descanso: {formatDurationMinutes(tFull.restMinutes)} (separado)
+                            {t('Descanso:', 'Descanso:')} {formatDurationMinutes(tFull.restMinutes)} ({t('separado', 'separado')})
                           </span>
                         </>
                       )}
@@ -601,10 +667,13 @@ export function RecipeEditor({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-                  Ingredientes
+                  {t('Ingredientes', 'Ingredientes')}
                 </h2>
                 <p className="text-xs text-[#6B645C]">
-                  A conversão entre g/kg e ml/L é feita automaticamente.
+                  {t(
+                    'A conversão entre g/kg e ml/L é feita automaticamente.',
+                    'La conversión entre g/kg y ml/L se realiza automáticamente.'
+                  )}
                 </p>
               </div>
               <button
@@ -613,13 +682,13 @@ export function RecipeEditor({
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C2A35] hover:underline underline-offset-4 self-start sm:self-auto cursor-pointer whitespace-nowrap"
               >
                 <Settings2 className="w-3.5 h-3.5" />
-                <span>Gerenciar Cadastro</span>
+                <span>{t('Gerenciar Cadastro', 'Gestionar registro')}</span>
               </button>
             </div>
 
             {draft.ingredients.length === 0 ? (
               <p className="text-sm text-[#8C847B] py-4 border-y border-dashed border-[#E6E2DB] text-center">
-                Nenhum ingrediente adicionado ainda.
+                {t('Nenhum ingrediente adicionado ainda.', 'Ningún ingrediente agregado aún.')}
               </p>
             ) : (
               <div className="divide-y divide-[#E6E2DB] border-y border-[#E6E2DB]">
@@ -671,7 +740,7 @@ export function RecipeEditor({
                             };
                             update({ ingredients: nextList });
                           }}
-                          aria-label="Quantidade"
+                          aria-label={t('Quantidade', 'Cantidad')}
                           className="w-full h-9 px-2.5 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                         />
                       </div>
@@ -684,7 +753,7 @@ export function RecipeEditor({
                             nextList[index] = { ...line, unit: e.target.value as Unit };
                             update({ ingredients: nextList });
                           }}
-                          aria-label="Unidade"
+                          aria-label={t('Unidade', 'Unidad')}
                           className={`w-full h-9 px-2 text-sm bg-white border rounded-md ${
                             calc.incompatible
                               ? 'border-[#A83232] text-[#A83232]'
@@ -704,7 +773,9 @@ export function RecipeEditor({
 
                       <div className="sm:col-span-2 text-right font-mono text-sm tabular-nums text-[#1F1B18]">
                         {calc.incompatible ? (
-                          <span className="text-xs text-[#A83232] font-sans">Incompatível</span>
+                          <span className="text-xs text-[#A83232] font-sans">
+                            {t('Incompatível', 'Incompatible')}
+                          </span>
                         ) : (
                           formatBRL(calc.cost)
                         )}
@@ -718,7 +789,7 @@ export function RecipeEditor({
                               ingredients: draft.ingredients.filter((_, i) => i !== index),
                             })
                           }
-                          aria-label="Remover ingrediente"
+                          aria-label={t('Remover ingrediente', 'Quitar ingrediente')}
                           className="p-1.5 text-[#8C847B] hover:text-[#A83232] hover:bg-[#FBECEC] rounded transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -737,7 +808,7 @@ export function RecipeEditor({
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5C2A35] hover:text-[#471F28] cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>Adicionar ingrediente</span>
+                <span>{t('Adicionar ingrediente', 'Agregar ingrediente')}</span>
               </button>
               <span className="font-mono text-sm font-medium tabular-nums text-[#1F1B18]">
                 Subtotal: {formatBRL(breakdown.ingredientsRawCost)}
@@ -749,10 +820,13 @@ export function RecipeEditor({
           <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-4">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-                Subreceitas (opcional)
+                {t('Subreceitas (opcional)', 'Subrecetas (opcional)')}
               </h2>
               <p className="text-xs text-[#6B645C]">
-                Reutilize massas, recheios ou coberturas já cadastrados. O custo é somado proporcionalmente e ciclos são bloqueados.
+                {t(
+                  'Reutilize massas, recheios ou coberturas já cadastrados. O custo é somado proporcionalmente e ciclos são bloqueados.',
+                  'Reutiliza masas, rellenos o coberturas ya registrados. El costo se suma proporcionalmente y se bloquean ciclos.'
+                )}
               </p>
             </div>
 
@@ -782,7 +856,9 @@ export function RecipeEditor({
                               disabled={blocked && opt.id !== line.recipeId}
                             >
                               {opt.name} ({opt.yieldUnit})
-                              {blocked && opt.id !== line.recipeId ? ' — criaria ciclo' : ''}
+                              {blocked && opt.id !== line.recipeId
+                                ? t(' — criaria ciclo', ' — crearía ciclo')
+                                : ''}
                             </option>
                           ))}
                         </select>
@@ -799,7 +875,7 @@ export function RecipeEditor({
                             nextList[index] = { ...line, qty: parseFloat(e.target.value) || 0 };
                             update({ subrecipes: nextList });
                           }}
-                          aria-label="Quantidade da subreceita"
+                          aria-label={t('Quantidade da subreceita', 'Cantidad de la subreceta')}
                           className="w-full h-9 px-2.5 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                         />
                         <span className="text-xs text-[#6B645C] whitespace-nowrap">
@@ -809,7 +885,9 @@ export function RecipeEditor({
 
                       <div className="sm:col-span-2 text-right font-mono text-sm tabular-nums text-[#1F1B18]">
                         {subLine?.cycleDetected ? (
-                          <span className="text-xs text-[#A83232] font-sans">Ciclo!</span>
+                          <span className="text-xs text-[#A83232] font-sans">
+                            {t('Ciclo!', '¡Ciclo!')}
+                          </span>
                         ) : (
                           formatBRL(subLine?.totalCost || 0)
                         )}
@@ -823,7 +901,7 @@ export function RecipeEditor({
                               subrecipes: draft.subrecipes.filter((_, i) => i !== index),
                             })
                           }
-                          aria-label="Remover subreceita"
+                          aria-label={t('Remover subreceita', 'Quitar subreceta')}
                           className="p-1.5 text-[#8C847B] hover:text-[#A83232] hover:bg-[#FBECEC] rounded transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -842,7 +920,7 @@ export function RecipeEditor({
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5C2A35] hover:text-[#471F28] cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>Adicionar subreceita</span>
+                <span>{t('Adicionar subreceita', 'Agregar subreceta')}</span>
               </button>
               {breakdown.subrecipesCost > 0 && (
                 <span className="font-mono text-sm font-medium tabular-nums text-[#1F1B18]">
@@ -856,7 +934,7 @@ export function RecipeEditor({
           <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-                Embalagens
+                {t('Embalagens', 'Embalajes')}
               </h2>
               <button
                 type="button"
@@ -864,7 +942,7 @@ export function RecipeEditor({
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C2A35] hover:underline underline-offset-4 self-start sm:self-auto cursor-pointer"
               >
                 <Settings2 className="w-3.5 h-3.5" />
-                <span>Gerenciar Cadastro</span>
+                <span>{t('Gerenciar Cadastro', 'Gestionar registro')}</span>
               </button>
             </div>
 
@@ -915,7 +993,7 @@ export function RecipeEditor({
                             nextList[index] = { ...line, qty: parseFloat(e.target.value) || 0 };
                             update({ packaging: nextList });
                           }}
-                          aria-label="Quantidade de embalagem"
+                          aria-label={t('Quantidade de embalagem', 'Cantidad de embalaje')}
                           className="w-full h-9 px-2.5 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                         />
                       </div>
@@ -932,7 +1010,7 @@ export function RecipeEditor({
                               packaging: draft.packaging.filter((_, i) => i !== index),
                             })
                           }
-                          aria-label="Remover embalagem"
+                          aria-label={t('Remover embalagem', 'Quitar embalaje')}
                           className="p-1.5 text-[#8C847B] hover:text-[#A83232] hover:bg-[#FBECEC] rounded transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -951,7 +1029,7 @@ export function RecipeEditor({
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5C2A35] hover:text-[#471F28] cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>Adicionar embalagem</span>
+                <span>{t('Adicionar embalagem', 'Agregar embalaje')}</span>
               </button>
               <span className="font-mono text-sm font-medium tabular-nums text-[#1F1B18]">
                 Subtotal: {formatBRL(breakdown.packagingCost)}
@@ -962,20 +1040,23 @@ export function RecipeEditor({
           {/* Operacional + Opcionais */}
           <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-5">
             <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-              Custo operacional e ajustes opcionais
+              {t('Custo operacional e ajustes opcionais', 'Costo operativo y ajustes opcionales')}
             </h2>
 
             <div>
               <label className="block text-xs font-medium text-[#6B645C] mb-2">
-                Nível operacional (gás, energia, água, equipamentos)
+                {t(
+                  'Nível operacional (gás, energia, água, equipamentos)',
+                  'Nivel operativo (gas, energía, agua, equipos)'
+                )}
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(
                   [
-                    { key: 'leve', label: 'Leve', rate: data.settings.operationalLevels.leve },
-                    { key: 'moderada', label: 'Moderada', rate: data.settings.operationalLevels.moderada },
-                    { key: 'intensa', label: 'Intensa', rate: data.settings.operationalLevels.intensa },
-                    { key: 'manual', label: 'Manual', rate: draft.manualOperationalRate },
+                    { key: 'leve', label: translateOpLevel('leve', lang), rate: data.settings.operationalLevels.leve },
+                    { key: 'moderada', label: translateOpLevel('moderada', lang), rate: data.settings.operationalLevels.moderada },
+                    { key: 'intensa', label: translateOpLevel('intensa', lang), rate: data.settings.operationalLevels.intensa },
+                    { key: 'manual', label: translateOpLevel('manual', lang), rate: draft.manualOperationalRate },
                   ] as { key: OperationalLevelKey; label: string; rate: number }[]
                 ).map((opt) => {
                   const active = draft.operationalLevel === opt.key;
@@ -1002,7 +1083,7 @@ export function RecipeEditor({
               {draft.operationalLevel === 'manual' && (
                 <div className="mt-3 max-w-xs">
                   <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                    Valor manual (R$/hora)
+                    {t('Valor manual (R$/hora)', 'Valor manual (R$/hora)')}
                   </label>
                   <input
                     type="number"
@@ -1021,29 +1102,29 @@ export function RecipeEditor({
             {/* Mão de obra desta receita */}
             <div className="pt-4 border-t border-[#E6E2DB]">
               <label className="block text-xs font-medium text-[#6B645C] mb-2">
-                Mão de obra desta receita
+                {t('Mão de obra desta receita', 'Mano de obra de esta receta')}
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(
                   [
                     {
                       key: 'simples',
-                      label: 'Simples',
+                      label: translateLaborLevel('simples', lang),
                       rate: data.settings.laborRates?.simples ?? getLaborRate(data.settings),
                     },
                     {
                       key: 'comum',
-                      label: 'Comum',
+                      label: translateLaborLevel('comum', lang),
                       rate: data.settings.laborRates?.comum ?? getLaborRate(data.settings),
                     },
                     {
                       key: 'especial',
-                      label: 'Especial',
+                      label: translateLaborLevel('especial', lang),
                       rate: data.settings.laborRates?.especial ?? getLaborRate(data.settings),
                     },
                     {
                       key: 'manual',
-                      label: 'Manual',
+                      label: translateLaborLevel('manual', lang),
                       rate:
                         draft.manualLaborRate != null && Number.isFinite(draft.manualLaborRate)
                           ? draft.manualLaborRate
@@ -1083,14 +1164,20 @@ export function RecipeEditor({
 
               {(!draft.laborLevel || draft.laborLevel === 'global') && (
                 <p className="mt-2 text-xs text-[#6B645C]">
-                  Esta receita usa a tarifa global atual ({formatBRL(getLaborRate(data.settings))}/h). Selecione uma opção acima para definir uma tarifa individual.
+                  {t(
+                    `Esta receita usa a tarifa global atual (${formatBRL(getLaborRate(data.settings))}/h). Selecione uma opção acima para definir uma tarifa individual.`,
+                    `Esta receta usa la tarifa global actual (${formatBRL(getLaborRate(data.settings))}/h). Selecciona una opción arriba para definir una tarifa individual.`
+                  )}
                 </p>
               )}
 
               {draft.laborLevel === 'manual' && (
                 <div className="mt-3 max-w-xs">
                   <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                    Valor da mão de obra nesta receita (R$/h)
+                    {t(
+                      'Valor da mão de obra nesta receita (R$/h)',
+                      'Valor de la mano de obra en esta receta (R$/h)'
+                    )}
                   </label>
                   <input
                     type="number"
@@ -1109,7 +1196,7 @@ export function RecipeEditor({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-[#E6E2DB]">
               <div>
                 <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                  Perda / desperdício (%)
+                  {t('Perda / desperdício (%)', 'Merma / desperdicio (%)')}
                 </label>
                 <input
                   type="number"
@@ -1121,13 +1208,13 @@ export function RecipeEditor({
                   className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
                 <span className="mt-1 block text-[11px] text-[#8C847B]">
-                  Sobre ingredientes e subreceitas
+                  {t('Sobre ingredientes e subreceitas', 'Sobre ingredientes y subrecetas')}
                 </span>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                  Entrega por {draft.yieldUnit} (R$)
+                  {t(`Entrega por ${draft.yieldUnit} (R$)`, `Envío por ${draft.yieldUnit} (R$)`)}
                 </label>
                 <input
                   type="number"
@@ -1140,13 +1227,13 @@ export function RecipeEditor({
                   className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
                 <span className="mt-1 block text-[11px] text-[#8C847B]">
-                  Abatido no lucro líquido
+                  {t('Abatido no lucro líquido', 'Descontado de la ganancia neta')}
                 </span>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                  Taxa de pagamento (%)
+                  {t('Taxa de pagamento (%)', 'Comisión de pago (%)')}
                 </label>
                 <input
                   type="number"
@@ -1160,7 +1247,7 @@ export function RecipeEditor({
                   className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
                 <span className="mt-1 block text-[11px] text-[#8C847B]">
-                  Cartão / maquininha / app
+                  {t('Cartão / maquininha / app', 'Tarjeta / posnet / app')}
                 </span>
               </div>
             </div>
@@ -1169,12 +1256,15 @@ export function RecipeEditor({
           {/* Preços atuais: Varejo e Atacado */}
           <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-              Preços praticados atualmente
+              {t('Preços praticados atualmente', 'Precios actuales')}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                  Varejo — cliente final (R$/{draft.yieldUnit})
+                  {t(
+                    `Varejo — cliente final (R$/${draft.yieldUnit})`,
+                    `Minorista — cliente final (R$/${draft.yieldUnit})`
+                  )}
                 </label>
                 <input
                   type="number"
@@ -1190,7 +1280,10 @@ export function RecipeEditor({
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                  Atacado — revendedores (R$/{draft.yieldUnit})
+                  {t(
+                    `Atacado — revendedores (R$/${draft.yieldUnit})`,
+                    `Mayorista — revendedores (R$/${draft.yieldUnit})`
+                  )}
                 </label>
                 <input
                   type="number"
@@ -1210,29 +1303,35 @@ export function RecipeEditor({
           {/* Modo de preparo e Observações */}
           <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-              Modo de preparo e observações
+              {t('Modo de preparo e observações', 'Preparación y notas')}
             </h2>
             <div>
               <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                Modo de preparo (exibido na Ficha técnica)
+                {t('Modo de preparo (exibido na Ficha técnica)', 'Preparación (se muestra en la Ficha técnica)')}
               </label>
               <textarea
                 rows={5}
                 value={draft.instructions}
                 onChange={(e) => update({ instructions: e.target.value })}
-                placeholder="Descreva o passo a passo, temperatura do forno, ponto ideal..."
+                placeholder={t(
+                  'Descreva o passo a passo, temperatura do forno, ponto ideal...',
+                  'Describe el paso a paso, temperatura del horno, punto ideal...'
+                )}
                 className="w-full p-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18] leading-relaxed"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                Observações internas (validade, conservação, dicas)
+                {t('Observações internas (validade, conservação, dicas)', 'Notas internas (vencimiento, conservación, consejos)')}
               </label>
               <textarea
                 rows={3}
                 value={draft.notes}
                 onChange={(e) => update({ notes: e.target.value })}
-                placeholder="Validade, peso por unidade, cuidados no transporte..."
+                placeholder={t(
+                  'Validade, peso por unidade, cuidados no transporte...',
+                  'Vencimiento, peso por unidad, cuidados en el transporte...'
+                )}
                 className="w-full p-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18] leading-relaxed"
               />
             </div>
@@ -1245,14 +1344,14 @@ export function RecipeEditor({
             <div className="flex items-baseline justify-between gap-2 pb-4 border-b border-[#E6E2DB]">
               <div>
                 <div className="text-xs font-medium text-[#6B645C]">
-                  Custo por {draft.yieldUnit}
+                  {t('Custo por', 'Costo por')} {draft.yieldUnit}
                 </div>
                 <div className="mt-1 font-mono text-3xl font-semibold text-[#1F1B18] tabular-nums">
                   {formatBRL(breakdown.unitCost)}
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-xs text-[#6B645C]">Total do lote</div>
+                <div className="text-xs text-[#6B645C]">{t('Total do lote', 'Total del lote')}</div>
                 <div className="mt-1 font-mono text-base font-medium text-[#1F1B18] tabular-nums">
                   {formatBRL(breakdown.totalBatchCost)}
                 </div>
@@ -1280,7 +1379,8 @@ export function RecipeEditor({
                 <div className="flex justify-between">
                   <span className="text-[#6B645C] flex items-center gap-2">
                     <span className="w-2 h-2 rounded-sm bg-[#5C2A35]" />
-                    Ingredientes{breakdown.subrecipesCost > 0 ? ' + subreceitas' : ''}
+                    {t('Ingredientes', 'Ingredientes')}
+                    {breakdown.subrecipesCost > 0 ? t(' + subreceitas', ' + subrecetas') : ''}
                   </span>
                   <span className="font-mono tabular-nums text-[#1F1B18]">
                     {formatBRL(breakdown.ingredientsRawCost + breakdown.subrecipesCost)}
@@ -1288,7 +1388,7 @@ export function RecipeEditor({
                 </div>
                 {breakdown.wasteCost > 0 && (
                   <div className="flex justify-between text-xs pl-4 text-[#8C847B]">
-                    <span>Perda ({formatQty(draft.wastePercent)}%)</span>
+                    <span>{t('Perda', 'Merma')} ({formatQty(draft.wastePercent)}%)</span>
                     <span className="font-mono tabular-nums">
                       +{formatBRL(breakdown.wasteCost)}
                     </span>
@@ -1297,7 +1397,7 @@ export function RecipeEditor({
                 <div className="flex justify-between">
                   <span className="text-[#6B645C] flex items-center gap-2">
                     <span className="w-2 h-2 rounded-sm bg-[#9A6B25]" />
-                    Embalagens
+                    {t('Embalagens', 'Embalajes')}
                   </span>
                   <span className="font-mono tabular-nums text-[#1F1B18]">
                     {formatBRL(breakdown.packagingCost)}
@@ -1306,7 +1406,7 @@ export function RecipeEditor({
                 <div className="flex justify-between">
                   <span className="text-[#6B645C] flex items-center gap-2">
                     <span className="w-2 h-2 rounded-sm bg-[#6B645C]" />
-                    Operacional ({formatBRL(breakdown.operationalRatePerHour)}/h)
+                    {t('Operacional', 'Operativo')} ({formatBRL(breakdown.operationalRatePerHour)}/h)
                   </span>
                   <span className="font-mono tabular-nums text-[#1F1B18]">
                     {formatBRL(breakdown.operationalCost)}
@@ -1315,7 +1415,7 @@ export function RecipeEditor({
                 <div className="flex justify-between">
                   <span className="text-[#6B645C] flex items-center gap-2">
                     <span className="w-2 h-2 rounded-sm bg-[#1E6F4C]" />
-                    Mão de obra ({formatBRL(breakdown.laborRatePerHour)}/h)
+                    {t('Mão de obra', 'Mano de obra')} ({formatBRL(breakdown.laborRatePerHour)}/h)
                   </span>
                   <span className="font-mono tabular-nums text-[#1F1B18]">
                     {formatBRL(breakdown.laborCost)}
@@ -1325,13 +1425,15 @@ export function RecipeEditor({
 
               <div className="pt-2.5 border-t border-dashed border-[#E6E2DB] space-y-1 text-xs">
                 <div className="flex justify-between gap-2">
-                  <span className="font-medium text-[#1F1B18]">Custo direto certo</span>
+                  <span className="font-medium text-[#1F1B18]">
+                    {t('Custo direto certo', 'Costo directo cierto')}
+                  </span>
                   <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
                     {formatBRL(batchFinancials.directCostWithoutLabor)}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2 text-[#6B645C]">
-                  <span>MO estimada (−20% a +30%)</span>
+                  <span>{t('MO estimada (−20% a +30%)', 'MO estimada (−20% a +30%)')}</span>
                   <span className="font-mono tabular-nums">
                     {formatBRLRange(
                       batchFinancials.scenarios.laborMin,
@@ -1346,7 +1448,7 @@ export function RecipeEditor({
             <div className="pt-4 border-t border-[#E6E2DB] space-y-2.5">
               <div className="flex items-baseline justify-between">
                 <h3 className="text-sm font-semibold text-[#1F1B18]">
-                  Preços sugeridos (sobre o custo)
+                  {t('Preços sugeridos (sobre o custo)', 'Precios sugeridos (sobre el costo)')}
                 </h3>
               </div>
 
@@ -1354,10 +1456,10 @@ export function RecipeEditor({
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="text-[#6B645C] border-b border-[#E6E2DB]">
-                      <th className="py-1.5 text-left font-medium">Margem</th>
-                      <th className="py-1.5 text-right font-medium">Unidade</th>
-                      <th className="py-1.5 text-right font-medium">Caixa 6</th>
-                      <th className="py-1.5 text-right font-medium">Dúzia</th>
+                      <th className="py-1.5 text-left font-medium">{t('Margem', 'Margen')}</th>
+                      <th className="py-1.5 text-right font-medium">{t('Unidade', 'Unidad')}</th>
+                      <th className="py-1.5 text-right font-medium">{t('Caixa 6', 'Caja 6')}</th>
+                      <th className="py-1.5 text-right font-medium">{t('Dúzia', 'Docena')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6E2DB] font-mono tabular-nums">
@@ -1384,7 +1486,7 @@ export function RecipeEditor({
               {(draft.deliveryCostPerUnit > 0 || draft.paymentFeePercent > 0) && (
                 <div className="pt-2 text-[11px] text-[#6B645C] space-y-1">
                   <p className="font-medium text-[#1F1B18]">
-                    Com entrega ({formatBRL(draft.deliveryCostPerUnit)}) e taxa ({formatQty(draft.paymentFeePercent)}%):
+                    {t('Com entrega', 'Con envío')} ({formatBRL(draft.deliveryCostPerUnit)}) {t('e taxa', 'y comisión')} ({formatQty(draft.paymentFeePercent)}%):
                   </p>
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono tabular-nums">
                     {breakdown.suggestedTiers.map((tier) => (
@@ -1401,12 +1503,12 @@ export function RecipeEditor({
             {(breakdown.retail || breakdown.wholesale) && (
               <div className="pt-4 border-t border-[#E6E2DB] space-y-3">
                 <h3 className="text-sm font-semibold text-[#1F1B18]">
-                  Comparativo dos preços atuais
+                  {t('Comparativo dos preços atuais', 'Comparativo de precios actuales')}
                 </h3>
 
                 {[
-                  { label: 'Varejo', comp: breakdown.retail },
-                  { label: 'Atacado', comp: breakdown.wholesale },
+                  { label: t('Varejo', 'Minorista'), comp: breakdown.retail },
+                  { label: t('Atacado', 'Mayorista'), comp: breakdown.wholesale },
                 ].map(
                   ({ label, comp }) =>
                     comp && (
@@ -1421,7 +1523,7 @@ export function RecipeEditor({
                           </span>
                         </div>
                         <div className="flex justify-between text-[#6B645C]">
-                          <span>Lucro líquido/un</span>
+                          <span>{t('Lucro líquido/un', 'Ganancia neta/un')}</span>
                           <span
                             className={`font-mono font-medium tabular-nums ${
                               comp.netProfit > 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
@@ -1431,14 +1533,14 @@ export function RecipeEditor({
                           </span>
                         </div>
                         <div className="flex justify-between text-[#6B645C]">
-                          <span>Sobre custo (markup)</span>
+                          <span>{t('Sobre custo (markup)', 'Sobre costo (markup)')}</span>
                           <span className="font-mono tabular-nums">
                             {formatPercent(comp.markupOnCostPercent)}
                           </span>
                         </div>
                         {(comp.paymentFeeAmount > 0 || draft.deliveryCostPerUnit > 0) && (
                           <div className="flex justify-between text-[#8C847B]">
-                            <span>Taxas + entrega/un</span>
+                            <span>{t('Taxas + entrega/un', 'Comisiones + envío/un')}</span>
                             <span className="font-mono tabular-nums">
                               -{formatBRL(comp.paymentFeeAmount + draft.deliveryCostPerUnit)}
                             </span>
@@ -1451,8 +1553,8 @@ export function RecipeEditor({
                 {batchFinancials.hasSalePrice && (
                   <div className="pt-2 space-y-2">
                     <div className="text-xs font-semibold text-[#1F1B18]">
-                      Cenários de MO · lote ({formatQty(draft.yieldQty)} {draft.yieldUnit} ·{' '}
-                      {batchFinancials.channelLabel})
+                      {t('Cenários de MO · lote', 'Escenarios de MO · lote')} ({formatQty(draft.yieldQty)} {draft.yieldUnit} ·{' '}
+                      {translateChannelLabel(batchFinancials.channelLabel, lang)})
                     </div>
                     <div className="border border-[#E6E2DB] rounded-md divide-y divide-[#E6E2DB] text-xs overflow-hidden">
                       {batchFinancials.scenarios.list.map((sc) => {
@@ -1474,7 +1576,9 @@ export function RecipeEditor({
                             }`}
                           >
                             <div>
-                              <span className="font-medium text-[#1F1B18]">{sc.label}</span>
+                              <span className="font-medium text-[#1F1B18]">
+                                {translateScenarioLabel(sc.key, sc.label, lang)}
+                              </span>
                               <span className="ml-1 font-mono text-[11px] text-[#8C847B]">
                                 {sc.deltaLabel}
                               </span>
@@ -1499,7 +1603,9 @@ export function RecipeEditor({
                                       : 'text-[#7A5318]'
                                 }`}
                               >
-                                {sc.coversLabor ? 'Cobre MO' : 'Não cobre MO'}
+                                {sc.coversLabor
+                                  ? t('Cobre MO', 'Cubre MO')
+                                  : t('Não cobre MO', 'No cubre MO')}
                               </div>
                             </div>
                           </div>
@@ -1508,7 +1614,9 @@ export function RecipeEditor({
                     </div>
 
                     <div className="px-3 py-2 bg-[#EAF4EF] border border-[#BCDCC9] rounded-md flex items-baseline justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[#17573B]">No bolso (lucro + MO)</span>
+                      <span className="font-semibold text-[#17573B]">
+                        {t('No bolso (lucro + MO)', 'En el bolsillo (ganancia + MO)')}
+                      </span>
                       <span
                         className={`font-mono font-semibold text-sm tabular-nums ${
                           batchFinancials.totalGainWithLabor >= 0
@@ -1532,11 +1640,17 @@ export function RecipeEditor({
                         <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                         <span>
                           {batchFinancials.scenarios.directCostUncovered
-                            ? 'Não cobre nem o custo direto certo.'
+                            ? t('Não cobre nem o custo direto certo.', 'No cubre ni el costo directo cierto.')
                             : batchFinancials.scenarios.realisticUncovered
-                              ? 'Não cobre MO nos cenários realista e pessimista.'
-                              : 'No cenário pessimista (+30%), o preço não cobre toda a sua MO.'}{' '}
-                          Mínimo para empatar:{' '}
+                              ? t(
+                                  'Não cobre MO nos cenários realista e pessimista.',
+                                  'No cubre MO en los escenarios realista y pesimista.'
+                                )
+                              : t(
+                                  'No cenário pessimista (+30%), o preço não cobre toda a sua MO.',
+                                  'En el escenario pesimista (+30%), el precio no cubre toda tu MO.'
+                                )}{' '}
+                          {t('Mínimo para empatar:', 'Mínimo para empatar:')}{' '}
                           <strong className="font-mono tabular-nums">
                             {formatBRL(batchFinancials.scenarios.minUnitPriceForPessimistic)}/
                             {draft.yieldUnit}

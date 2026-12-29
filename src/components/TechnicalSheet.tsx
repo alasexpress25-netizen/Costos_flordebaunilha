@@ -7,6 +7,11 @@ import {
   formatPercent,
   formatQty,
 } from '../lib/calc';
+import {
+  translateCategory,
+  translateOpLevel,
+  useI18n,
+} from '../lib/i18n';
 import { formatDurationMinutes } from '../lib/production';
 import type { AppData, Recipe } from '../types';
 
@@ -18,14 +23,9 @@ interface TechnicalSheetProps {
   onProduce: (recipe: Recipe) => void;
 }
 
-const OP_LABEL: Record<Recipe['operationalLevel'], string> = {
-  leve: 'Leve',
-  moderada: 'Moderada',
-  intensa: 'Intensa',
-  manual: 'Manual',
-};
-
 export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: TechnicalSheetProps) {
+  const { lang, t } = useI18n();
+
   const allRecipesWithCurrent = useMemo(() => {
     const exists = data.recipes.some((r) => r.id === recipe.id);
     return exists
@@ -48,7 +48,7 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[#6B645C] hover:text-[#1F1B18] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Voltar</span>
+          <span>{t('Voltar', 'Volver')}</span>
         </button>
 
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -58,7 +58,7 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#1E6F4C] bg-white border border-[#BCDCC9] hover:bg-[#EDF6F1] rounded-md transition-colors cursor-pointer"
           >
             <ChefHat className="w-4 h-4" />
-            <span>Produzi</span>
+            <span>{t('Produzi', 'Produje')}</span>
           </button>
           <button
             type="button"
@@ -66,7 +66,7 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#1F1B18] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md transition-colors cursor-pointer"
           >
             <Pencil className="w-4 h-4" />
-            <span>Editar receita</span>
+            <span>{t('Editar receita', 'Editar receta')}</span>
           </button>
           <button
             type="button"
@@ -74,7 +74,7 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
             className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] rounded-md transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            <span>Imprimir / Salvar PDF</span>
+            <span>{t('Imprimir / Salvar PDF', 'Imprimir / Guardar PDF')}</span>
           </button>
         </div>
       </div>
@@ -97,38 +97,43 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
           <div className="flex-1 flex flex-col justify-between">
             <div>
               <div className="text-xs font-medium text-[#6B645C]">
-                {data.settings.businessName} · Ficha Técnica de Precificação
+                {data.settings.businessName} ·{' '}
+                {t('Ficha Técnica de Precificação', 'Ficha Técnica de Precios')}
               </div>
               <h1 className="mt-1 font-display text-3xl font-semibold text-[#1F1B18] tracking-tight">
                 {recipe.name}
               </h1>
               <p className="mt-1.5 text-sm text-[#6B645C]">
-                {recipe.isSubrecipe ? 'Subreceita base' : recipe.category} · Atualizada em{' '}
-                {formatDateBR(recipe.updatedAt)}
+                {recipe.isSubrecipe
+                  ? t('Subreceita base', 'Subreceta base')
+                  : translateCategory(recipe.category, lang)}{' '}
+                · {t('Atualizada em', 'Actualizada el')} {formatDateBR(recipe.updatedAt)}
               </p>
             </div>
 
             <div className="mt-4 pt-4 border-t border-[#E6E2DB] grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
               <div>
-                <div className="text-xs text-[#8C847B]">Rendimento</div>
+                <div className="text-xs text-[#8C847B]">{t('Rendimento', 'Rendimiento')}</div>
                 <div className="font-mono font-semibold text-[#1F1B18] tabular-nums">
                   {formatQty(recipe.yieldQty)} {recipe.yieldUnit}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[#8C847B]">Tempo de preparo</div>
+                <div className="text-xs text-[#8C847B]">
+                  {t('Tempo de preparo', 'Tiempo de preparación')}
+                </div>
                 <div className="font-mono font-semibold text-[#1F1B18] tabular-nums">
                   {recipe.prepTimeMinutes} min
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[#8C847B]">Operacional</div>
+                <div className="text-xs text-[#8C847B]">{t('Operacional', 'Operativo')}</div>
                 <div className="font-medium text-[#1F1B18]">
-                  {OP_LABEL[recipe.operationalLevel]} ({formatBRL(b.operationalRatePerHour)}/h)
+                  {translateOpLevel(recipe.operationalLevel, lang)} ({formatBRL(b.operationalRatePerHour)}/h)
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[#8C847B]">Custo unitário</div>
+                <div className="text-xs text-[#8C847B]">{t('Custo unitário', 'Costo unitario')}</div>
                 <div className="font-mono font-semibold text-[#5C2A35] tabular-nums">
                   {formatBRL(b.unitCost)}
                 </div>
@@ -139,14 +144,16 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
               (recipe.restMinutes ?? 0) > 0) && (
               <div className="mt-3 text-xs text-[#6B645C] flex flex-wrap gap-x-3 gap-y-1">
                 <span>
-                  Produção: {formatQty(recipe.fixedActiveMinutes ?? 0)} min fixos +{' '}
-                  {formatQty(recipe.activeMinutesPerUnit ?? 0)} min/{recipe.yieldUnit}
+                  {t('Produção', 'Producción')}: {formatQty(recipe.fixedActiveMinutes ?? 0)}{' '}
+                  {t('min fixos', 'min fijos')} + {formatQty(recipe.activeMinutesPerUnit ?? 0)} min/
+                  {recipe.yieldUnit}
                 </span>
                 {(recipe.restMinutes ?? 0) > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span>
-                      Descanso: {formatDurationMinutes(recipe.restMinutes ?? 0)} (sem mão de obra)
+                      {t('Descanso', 'Descanso')}: {formatDurationMinutes(recipe.restMinutes ?? 0)}{' '}
+                      {t('(sem mão de obra)', '(sin mano de obra)')}
                     </span>
                   </>
                 )}
@@ -158,14 +165,17 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
         {/* Ingredients & Subrecipes */}
         <section className="space-y-3">
           <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-            Composição de ingredientes e subreceitas
+            {t(
+              'Composição de ingredientes e subreceitas',
+              'Composición de ingredientes y subrecetas'
+            )}
           </h2>
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="border-b border-[#E6E2DB] text-xs font-medium text-[#6B645C]">
-                <th className="py-2 text-left">Item</th>
-                <th className="py-2 text-right">Quantidade</th>
-                <th className="py-2 text-right">Custo ref.</th>
+                <th className="py-2 text-left">{t('Item', 'Ítem')}</th>
+                <th className="py-2 text-right">{t('Quantidade', 'Cantidad')}</th>
+                <th className="py-2 text-right">{t('Custo ref.', 'Costo ref.')}</th>
                 <th className="py-2 text-right">Subtotal</th>
               </tr>
             </thead>
@@ -188,7 +198,9 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
                 <tr key={`sub-${line.recipeId}-${i}`} className="bg-[#FAF9F7]">
                   <td className="py-2 text-[#1F1B18]">
                     {line.name}{' '}
-                    <span className="text-xs text-[#8C847B]">(subreceita)</span>
+                    <span className="text-xs text-[#8C847B]">
+                      ({t('subreceita', 'subreceta')})
+                    </span>
                   </td>
                   <td className="py-2 text-right font-mono tabular-nums text-[#6B645C]">
                     {formatQty(line.qty)} {line.yieldUnit}
@@ -204,7 +216,8 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
               {b.wasteCost > 0 && (
                 <tr>
                   <td className="py-2 text-[#6B645C]" colSpan={3}>
-                    Perda / desperdício ({formatQty(recipe.wastePercent)}%)
+                    {t('Perda / desperdício', 'Merma / desperdicio')} (
+                    {formatQty(recipe.wastePercent)}%)
                   </td>
                   <td className="py-2 text-right font-mono tabular-nums text-[#1F1B18]">
                     {formatBRL(b.wasteCost)}
@@ -218,13 +231,15 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
         {/* Packaging */}
         {b.packagingLines.length > 0 && (
           <section className="space-y-3">
-            <h2 className="font-display text-xl font-semibold text-[#1F1B18]">Embalagens</h2>
+            <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
+              {t('Embalagens', 'Embalajes')}
+            </h2>
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="border-b border-[#E6E2DB] text-xs font-medium text-[#6B645C]">
-                  <th className="py-2 text-left">Embalagem</th>
-                  <th className="py-2 text-right">Quantidade</th>
-                  <th className="py-2 text-right">Custo unit.</th>
+                  <th className="py-2 text-left">{t('Embalagem', 'Embalaje')}</th>
+                  <th className="py-2 text-right">{t('Quantidade', 'Cantidad')}</th>
+                  <th className="py-2 text-right">{t('Custo unit.', 'Costo unit.')}</th>
                   <th className="py-2 text-right">Subtotal</th>
                 </tr>
               </thead>
@@ -252,42 +267,48 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
         <section className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4 border-t border-[#E6E2DB]">
           <div className="space-y-3">
             <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-              Resumo de custos do lote
+              {t('Resumo de custos do lote', 'Resumen de costos del lote')}
             </h2>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
-                <span className="text-[#6B645C]">Ingredientes e subreceitas</span>
+                <span className="text-[#6B645C]">
+                  {t('Ingredientes e subreceitas', 'Ingredientes y subrecetas')}
+                </span>
                 <span className="font-mono tabular-nums">
                   {formatBRL(b.ingredientsWithWasteCost)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#6B645C]">Embalagens</span>
+                <span className="text-[#6B645C]">{t('Embalagens', 'Embalajes')}</span>
                 <span className="font-mono tabular-nums">{formatBRL(b.packagingCost)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#6B645C]">
-                  Operacional ({recipe.prepTimeMinutes} min)
+                  {t('Operacional', 'Operativo')} ({recipe.prepTimeMinutes} min)
                 </span>
                 <span className="font-mono tabular-nums">{formatBRL(b.operationalCost)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#6B645C]">
-                  Mão de obra ({formatBRL(b.laborRatePerHour)}/h)
+                  {t('Mão de obra', 'Mano de obra')} ({formatBRL(b.laborRatePerHour)}/h)
                 </span>
                 <span className="font-mono tabular-nums">{formatBRL(b.laborCost)}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-[#E6E2DB] font-semibold text-[#1F1B18]">
-                <span>Custo total do lote</span>
+                <span>{t('Custo total do lote', 'Costo total del lote')}</span>
                 <span className="font-mono tabular-nums">{formatBRL(b.totalBatchCost)}</span>
               </div>
               <div className="flex justify-between font-semibold text-[#5C2A35]">
-                <span>Custo por {recipe.yieldUnit}</span>
+                <span>
+                  {t('Custo por', 'Costo por')} {recipe.yieldUnit}
+                </span>
                 <span className="font-mono tabular-nums">{formatBRL(b.unitCost)}</span>
               </div>
               {(recipe.deliveryCostPerUnit > 0 || recipe.paymentFeePercent > 0) && (
                 <div className="pt-2 text-xs text-[#6B645C]">
-                  Adicionais por venda: entrega {formatBRL(recipe.deliveryCostPerUnit)}/un · taxa de pagamento{' '}
+                  {t('Adicionais por venda: entrega', 'Adicionales por venta: entrega')}{' '}
+                  {formatBRL(recipe.deliveryCostPerUnit)}/un ·{' '}
+                  {t('taxa de pagamento', 'comisión de pago')}{' '}
                   {formatQty(recipe.paymentFeePercent)}%
                 </div>
               )}
@@ -296,15 +317,15 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
 
           <div className="space-y-3">
             <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-              Preços sugeridos e atuais
+              {t('Preços sugeridos e atuais', 'Precios sugeridos y actuales')}
             </h2>
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="border-b border-[#E6E2DB] text-xs font-medium text-[#6B645C]">
-                  <th className="py-1.5 text-left">Margem</th>
-                  <th className="py-1.5 text-right">Unidade</th>
-                  <th className="py-1.5 text-right">Caixa 6</th>
-                  <th className="py-1.5 text-right">Dúzia</th>
+                  <th className="py-1.5 text-left">{t('Margem', 'Margen')}</th>
+                  <th className="py-1.5 text-right">{t('Unidade', 'Unidad')}</th>
+                  <th className="py-1.5 text-right">{t('Caixa 6', 'Caja 6')}</th>
+                  <th className="py-1.5 text-right">{t('Dúzia', 'Docena')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E6E2DB] font-mono tabular-nums">
@@ -329,17 +350,23 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
               <div className="pt-3 border-t border-[#E6E2DB] space-y-1.5 text-sm">
                 {b.retail && (
                   <div className="flex justify-between">
-                    <span className="text-[#6B645C]">Varejo atual</span>
+                    <span className="text-[#6B645C]">
+                      {t('Varejo atual', 'Minorista actual')}
+                    </span>
                     <span className="font-mono tabular-nums text-[#1F1B18]">
-                      {formatBRL(b.retail.price)} ({formatPercent(b.retail.netMarginOnPricePercent)} líq.)
+                      {formatBRL(b.retail.price)} ({formatPercent(b.retail.netMarginOnPricePercent)}{' '}
+                      {t('líq.', 'neto')})
                     </span>
                   </div>
                 )}
                 {b.wholesale && (
                   <div className="flex justify-between">
-                    <span className="text-[#6B645C]">Atacado atual</span>
+                    <span className="text-[#6B645C]">
+                      {t('Atacado atual', 'Mayorista actual')}
+                    </span>
                     <span className="font-mono tabular-nums text-[#1F1B18]">
-                      {formatBRL(b.wholesale.price)} ({formatPercent(b.wholesale.netMarginOnPricePercent)} líq.)
+                      {formatBRL(b.wholesale.price)} (
+                      {formatPercent(b.wholesale.netMarginOnPricePercent)} {t('líq.', 'neto')})
                     </span>
                   </div>
                 )}
@@ -354,7 +381,7 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
             {recipe.instructions.trim() && (
               <div className="space-y-2">
                 <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-                  Modo de preparo
+                  {t('Modo de preparo', 'Modo de preparación')}
                 </h2>
                 <p className="text-sm text-[#1F1B18] whitespace-pre-line leading-relaxed">
                   {recipe.instructions}
@@ -365,7 +392,7 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
             {recipe.notes.trim() && (
               <div className="space-y-2">
                 <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-                  Observações
+                  {t('Observações', 'Observaciones')}
                 </h2>
                 <p className="text-sm text-[#6B645C] whitespace-pre-line leading-relaxed">
                   {recipe.notes}

@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useI18n, type Language } from '../lib/i18n';
 import type { AgendaItem, AgendaStatus, Customer } from '../types';
 
 interface AgendaProps {
@@ -31,11 +32,11 @@ interface AgendaProps {
   onDeleteItem: (item: AgendaItem) => void;
 }
 
-const STATUS_OPTIONS: { value: AgendaStatus; label: string }[] = [
-  { value: 'pendente', label: 'Pendente' },
-  { value: 'em_producao', label: 'Em produção' },
-  { value: 'entregue', label: 'Entregue' },
-  { value: 'cancelado', label: 'Cancelado' },
+const STATUS_OPTIONS: { value: AgendaStatus; pt: string; es: string }[] = [
+  { value: 'pendente', pt: 'Pendente', es: 'Pendiente' },
+  { value: 'em_producao', pt: 'Em produção', es: 'En producción' },
+  { value: 'entregue', pt: 'Entregue', es: 'Entregado' },
+  { value: 'cancelado', pt: 'Cancelado', es: 'Cancelado' },
 ];
 
 function toIsoDate(d: Date): string {
@@ -61,9 +62,9 @@ function getWeekStartIso(iso: string): string {
   return toIsoDate(dt);
 }
 
-function formatDateLabel(iso: string): string {
+function formatDateLabel(iso: string, lang: Language): string {
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('pt-BR', {
+  return new Date(y, m - 1, d).toLocaleDateString(lang === 'es' ? 'es' : 'pt-BR', {
     weekday: 'short',
     day: '2-digit',
     month: '2-digit',
@@ -93,6 +94,7 @@ export function Agenda({
   onSaveItem,
   onDeleteItem,
 }: AgendaProps) {
+  const { t, lang } = useI18n();
   const todayIso = toIsoDate(new Date());
   const [viewMode, setViewMode] = useState<'week' | 'day'>('week');
   const [cursorDate, setCursorDate] = useState<string>(todayIso);
@@ -180,11 +182,11 @@ export function Agenda({
     e.preventDefault();
     if (saving) return;
     if (!title.trim()) {
-      setFormError('Informe o título da encomenda.');
+      setFormError(t('Informe o título da encomenda.', 'Ingresa el título del encargo.'));
       return;
     }
     if (!deliveryDate) {
-      setFormError('Selecione a data de entrega.');
+      setFormError(t('Selecione a data de entrega.', 'Selecciona la fecha de entrega.'));
       return;
     }
     setFormError(null);
@@ -201,7 +203,7 @@ export function Agenda({
     });
     setSaving(false);
     if (!res.ok) {
-      setFormError(res.error || 'Não foi possível salvar a encomenda.');
+      setFormError(res.error || t('Não foi possível salvar a encomenda.', 'No se pudo guardar el encargo.'));
       return;
     }
     setFormOpen(false);
@@ -223,18 +225,21 @@ export function Agenda({
 
   const rangeLabel =
     viewMode === 'day'
-      ? formatDateLabel(cursorDate)
-      : `${formatDateLabel(visibleDays[0])} — ${formatDateLabel(visibleDays[6])}`;
+      ? formatDateLabel(cursorDate, lang)
+      : `${formatDateLabel(visibleDays[0], lang)} — ${formatDateLabel(visibleDays[6], lang)}`;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#1F1B18]">
-            Agenda de Encomendas
+            {t('Agenda de Encomendas', 'Agenda de Encargos')}
           </h1>
           <p className="mt-1 text-sm text-[#6B645C]">
-            Organize entregas por dia ou semana, acompanhando encomendas de hoje e atrasadas.
+            {t(
+              'Organize entregas por dia ou semana, acompanhando encomendas de hoje e atrasadas.',
+              'Organiza entregas por día o semana, siguiendo los encargos de hoy y los atrasados.'
+            )}
           </p>
         </div>
 
@@ -246,7 +251,7 @@ export function Agenda({
             className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-[#1F1B18] bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md transition-colors disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span>Atualizar</span>
+            <span>{t('Atualizar', 'Actualizar')}</span>
           </button>
           <button
             type="button"
@@ -255,15 +260,19 @@ export function Agenda({
             className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Nova encomenda</span>
+            <span>{t('Nova encomenda', 'Nuevo encargo')}</span>
           </button>
         </div>
       </div>
 
       {!tablesReady && (
         <div className="px-4 py-3 bg-[#FBF4E7] border border-[#E6D0A7] rounded-md text-sm text-[#7A5318]">
-          As tabelas dos novos módulos ainda não foram criadas no Supabase. Execute{' '}
-          <code className="font-mono text-xs">supabase/modulos.sql</code> no SQL Editor.
+          {t(
+            'As tabelas dos novos módulos ainda não foram criadas no Supabase. Execute ',
+            'Las tablas de los nuevos módulos aún no se crearon en Supabase. Ejecuta '
+          )}
+          <code className="font-mono text-xs">supabase/modulos.sql</code>
+          {t(' no SQL Editor.', ' en el SQL Editor.')}
         </div>
       )}
 
@@ -274,7 +283,9 @@ export function Agenda({
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>
               {overdueItems.length}{' '}
-              {overdueItems.length === 1 ? 'encomenda atrasada' : 'encomendas atrasadas'}
+              {overdueItems.length === 1
+                ? t('encomenda atrasada', 'encargo atrasado')
+                : t('encomendas atrasadas', 'encargos atrasados')}
             </span>
           </div>
           <div className="divide-y divide-[#EED2D2]">
@@ -287,7 +298,7 @@ export function Agenda({
                 >
                   <div>
                     <span className="font-mono font-medium text-[#A83232]">
-                      {formatDateLabel(item.deliveryDate)}
+                      {formatDateLabel(item.deliveryDate, lang)}
                       {item.deliveryTime ? ` ${item.deliveryTime}` : ''}
                     </span>
                     <span className="mx-1.5 text-[#C9A3A3]">·</span>
@@ -299,7 +310,7 @@ export function Agenda({
                     onClick={() => openEdit(item)}
                     className="text-[#5C2A35] font-medium hover:underline cursor-pointer"
                   >
-                    Abrir
+                    {t('Abrir', 'Abrir')}
                   </button>
                 </div>
               );
@@ -321,7 +332,7 @@ export function Agenda({
                   : 'text-[#6B645C] hover:text-[#1F1B18]'
               }`}
             >
-              Dia
+              {t('Dia', 'Día')}
             </button>
             <button
               type="button"
@@ -332,13 +343,15 @@ export function Agenda({
                   : 'text-[#6B645C] hover:text-[#1F1B18]'
               }`}
             >
-              Semana
+              {t('Semana', 'Semana')}
             </button>
           </div>
 
           <span className="text-xs text-[#6B645C]">
-            Hoje: <strong className="text-[#1F1B18]">{todayCount}</strong>{' '}
-            {todayCount === 1 ? 'entrega pendente' : 'entregas pendentes'}
+            {t('Hoje:', 'Hoy:')} <strong className="text-[#1F1B18]">{todayCount}</strong>{' '}
+            {todayCount === 1
+              ? t('entrega pendente', 'entrega pendiente')
+              : t('entregas pendentes', 'entregas pendientes')}
           </span>
         </div>
 
@@ -346,7 +359,7 @@ export function Agenda({
           <button
             type="button"
             onClick={() => setCursorDate(addDays(cursorDate, viewMode === 'day' ? -1 : -7))}
-            aria-label="Período anterior"
+            aria-label={t('Período anterior', 'Período anterior')}
             className="p-2 bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -356,7 +369,7 @@ export function Agenda({
             onClick={() => setCursorDate(todayIso)}
             className="px-3 py-1.5 text-xs font-medium bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md cursor-pointer"
           >
-            Hoje
+            {t('Hoje', 'Hoy')}
           </button>
           <span className="text-sm font-medium text-[#1F1B18] min-w-[160px] text-center capitalize">
             {rangeLabel}
@@ -364,7 +377,7 @@ export function Agenda({
           <button
             type="button"
             onClick={() => setCursorDate(addDays(cursorDate, viewMode === 'day' ? 1 : 7))}
-            aria-label="Próximo período"
+            aria-label={t('Próximo período', 'Próximo período')}
             className="p-2 bg-white border border-[#E6E2DB] hover:bg-[#F3F0EB] rounded-md cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
@@ -396,10 +409,12 @@ export function Agenda({
                 <div className="flex items-center gap-2">
                   <CalendarDays className={`w-4 h-4 ${isToday ? 'text-[#9A6B25]' : 'text-[#8C847B]'}`} />
                   <span className="text-sm font-semibold text-[#1F1B18] capitalize">
-                    {formatDateLabel(dayIso)}
+                    {formatDateLabel(dayIso, lang)}
                   </span>
                   {isToday && (
-                    <span className="text-[11px] font-medium text-[#9A6B25]">· Hoje</span>
+                    <span className="text-[11px] font-medium text-[#9A6B25]">
+                      · {t('Hoje', 'Hoy')}
+                    </span>
                   )}
                 </div>
                 <button
@@ -408,13 +423,15 @@ export function Agenda({
                   onClick={() => openNew(dayIso)}
                   className="text-xs font-medium text-[#5C2A35] hover:underline disabled:opacity-40 cursor-pointer"
                 >
-                  + Adicionar
+                  {t('+ Adicionar', '+ Agregar')}
                 </button>
               </div>
 
               <div className="p-3 space-y-2.5 flex-1">
                 {dayItems.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-[#8C847B]">Sem entregas neste dia.</p>
+                  <p className="py-4 text-center text-xs text-[#8C847B]">
+                    {t('Sem entregas neste dia.', 'Sin entregas este día.')}
+                  </p>
                 ) : (
                   dayItems.map((item) => {
                     const cli = item.customerId ? customerMap.get(item.customerId) : null;
@@ -439,11 +456,14 @@ export function Agenda({
                                   {item.deliveryTime}
                                 </span>
                               ) : (
-                                'Horário a definir'
+                                t('Horário a definir', 'Horario a definir')
                               )}
                               {cli ? ` · ${cli.name}` : ''}
                               {overdue && (
-                                <span className="text-[#A83232] font-medium"> · Atrasada</span>
+                                <span className="text-[#A83232] font-medium">
+                                  {' '}
+                                  · {t('Atrasada', 'Atrasado')}
+                                </span>
                               )}
                             </div>
                           </div>
@@ -451,7 +471,7 @@ export function Agenda({
                             <button
                               type="button"
                               onClick={() => openEdit(item)}
-                              aria-label={`Editar ${item.title}`}
+                              aria-label={t(`Editar ${item.title}`, `Editar ${item.title}`)}
                               className="p-1 text-[#6B645C] hover:text-[#5C2A35] cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -459,7 +479,7 @@ export function Agenda({
                             <button
                               type="button"
                               onClick={() => onDeleteItem(item)}
-                              aria-label={`Excluir ${item.title}`}
+                              aria-label={t(`Excluir ${item.title}`, `Eliminar ${item.title}`)}
                               className="p-1 text-[#6B645C] hover:text-[#A83232] cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -474,7 +494,7 @@ export function Agenda({
                         )}
 
                         <select
-                          aria-label={`Status de ${item.title}`}
+                          aria-label={t(`Status de ${item.title}`, `Estado de ${item.title}`)}
                           value={item.status}
                           onChange={(e) =>
                             void handleQuickStatus(item, e.target.value as AgendaStatus)
@@ -485,7 +505,7 @@ export function Agenda({
                         >
                           {STATUS_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
-                              {opt.label}
+                              {lang === 'es' ? opt.es : opt.pt}
                             </option>
                           ))}
                         </select>
@@ -512,13 +532,13 @@ export function Agenda({
           >
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-                {editingId ? 'Editar encomenda' : 'Nova encomenda'}
+                {editingId ? t('Editar encomenda', 'Editar encargo') : t('Nova encomenda', 'Nuevo encargo')}
               </h2>
               <button
                 type="button"
                 onClick={() => setFormOpen(false)}
                 className="p-1 text-[#8C847B] hover:text-[#1F1B18] cursor-pointer"
-                aria-label="Fechar"
+                aria-label={t('Fechar', 'Cerrar')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -532,26 +552,31 @@ export function Agenda({
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#6B645C] mb-1">Título *</label>
+                <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                  {t('Título *', 'Título *')}
+                </label>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ex.: Caixa com 24 brigadeiros gourmet"
+                  placeholder={t(
+                    'Ex.: Caixa com 24 brigadeiros gourmet',
+                    'Ej.: Caja con 24 brigadeiros gourmet'
+                  )}
                   className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                  Cliente (opcional)
+                  {t('Cliente (opcional)', 'Cliente (opcional)')}
                 </label>
                 <select
                   value={customerId}
                   onChange={(e) => setCustomerId(e.target.value)}
                   className="w-full h-10 px-3 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 >
-                  <option value="">Sem cliente vinculado</option>
+                  <option value="">{t('Sem cliente vinculado', 'Sin cliente vinculado')}</option>
                   {customers.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -563,7 +588,7 @@ export function Agenda({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                    Data de entrega *
+                    {t('Data de entrega *', 'Fecha de entrega *')}
                   </label>
                   <input
                     type="date"
@@ -574,7 +599,7 @@ export function Agenda({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                    Hora (opcional)
+                    {t('Hora (opcional)', 'Hora (opcional)')}
                   </label>
                   <input
                     type="time"
@@ -586,7 +611,9 @@ export function Agenda({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#6B645C] mb-1">Status</label>
+                <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                  {t('Status', 'Estado')}
+                </label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as AgendaStatus)}
@@ -594,19 +621,24 @@ export function Agenda({
                 >
                   {STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                      {lang === 'es' ? opt.es : opt.pt}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#6B645C] mb-1">Descrição</label>
+                <label className="block text-xs font-medium text-[#6B645C] mb-1">
+                  {t('Descrição', 'Descripción')}
+                </label>
                 <textarea
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Itens, endereço de entrega, detalhes..."
+                  placeholder={t(
+                    'Itens, endereço de entrega, detalhes...',
+                    'Artículos, dirección de entrega, detalles...'
+                  )}
                   className="w-full px-3 py-2 text-sm bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
                 />
               </div>
@@ -618,14 +650,18 @@ export function Agenda({
                 onClick={() => setFormOpen(false)}
                 className="px-4 py-2 text-sm font-medium text-[#6B645C] hover:text-[#1F1B18] cursor-pointer"
               >
-                Cancelar
+                {t('Cancelar', 'Cancelar')}
               </button>
               <button
                 type="submit"
                 disabled={saving}
                 className="px-4 py-2 text-sm font-medium text-white bg-[#5C2A35] hover:bg-[#471F28] disabled:opacity-60 rounded-md cursor-pointer"
               >
-                {saving ? 'Salvando...' : editingId ? 'Salvar alterações' : 'Agendar encomenda'}
+                {saving
+                  ? t('Salvando...', 'Guardando...')
+                  : editingId
+                    ? t('Salvar alterações', 'Guardar cambios')
+                    : t('Agendar encomenda', 'Agendar encargo')}
               </button>
             </div>
           </form>
