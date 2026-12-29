@@ -21,7 +21,12 @@ import {
   getLaborRate,
   wouldCreateCycle,
 } from '../lib/calc';
-import { computeProductionTime, formatDurationMinutes } from '../lib/production';
+import {
+  computeProductionTime,
+  computeRecipeBatchFinancials,
+  formatBRLRange,
+  formatDurationMinutes,
+} from '../lib/production';
 import { dataUrlToBlob, uploadRecipePhotoToR2 } from '../lib/r2Upload';
 import { compressImageFile } from '../lib/state';
 import type {
@@ -100,6 +105,11 @@ export function RecipeEditor({
   const breakdown = useMemo(
     () => calculateRecipeBreakdown(draft, data.ingredients, allRecipesWithDraft, data.settings),
     [draft, data.ingredients, allRecipesWithDraft, data.settings]
+  );
+
+  const batchFinancials = useMemo(
+    () => computeRecipeBatchFinancials(draft, breakdown),
+    [draft, breakdown]
   );
 
   // Available subrecipes (excluding self and any recipe that would introduce a cycle)
@@ -1312,6 +1322,24 @@ export function RecipeEditor({
                   </span>
                 </div>
               </div>
+
+              <div className="pt-2.5 border-t border-dashed border-[#E6E2DB] space-y-1 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="font-medium text-[#1F1B18]">Custo direto certo</span>
+                  <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
+                    {formatBRL(batchFinancials.directCostWithoutLabor)}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-[#6B645C]">
+                  <span>MO estimada (−20% a +30%)</span>
+                  <span className="font-mono tabular-nums">
+                    {formatBRLRange(
+                      batchFinancials.scenarios.laborMin,
+                      batchFinancials.scenarios.laborMax
+                    )}
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* Suggested Prices Table */}
@@ -1418,6 +1446,106 @@ export function RecipeEditor({
                         )}
                       </div>
                     )
+                )}
+
+                {batchFinancials.hasSalePrice && (
+                  <div className="pt-2 space-y-2">
+                    <div className="text-xs font-semibold text-[#1F1B18]">
+                      Cenários de MO · lote ({formatQty(draft.yieldQty)} {draft.yieldUnit} ·{' '}
+                      {batchFinancials.channelLabel})
+                    </div>
+                    <div className="border border-[#E6E2DB] rounded-md divide-y divide-[#E6E2DB] text-xs overflow-hidden">
+                      {batchFinancials.scenarios.list.map((sc) => {
+                        const uncovered = !sc.coversLabor;
+                        const severe =
+                          uncovered &&
+                          (sc.key !== 'pessimista' ||
+                            batchFinancials.scenarios.realisticUncovered ||
+                            batchFinancials.scenarios.directCostUncovered);
+                        return (
+                          <div
+                            key={sc.key}
+                            className={`px-3 py-2 flex items-center justify-between gap-2 ${
+                              uncovered
+                                ? severe
+                                  ? 'bg-[#FDF4F4]'
+                                  : 'bg-[#FBF4E7]/70'
+                                : 'bg-white'
+                            }`}
+                          >
+                            <div>
+                              <span className="font-medium text-[#1F1B18]">{sc.label}</span>
+                              <span className="ml-1 font-mono text-[11px] text-[#8C847B]">
+                                {sc.deltaLabel}
+                              </span>
+                              <div className="font-mono text-[10px] text-[#8C847B] tabular-nums">
+                                MO {formatBRL(sc.laborCost)}
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <div
+                                className={`font-mono font-semibold tabular-nums ${
+                                  sc.netProfit >= 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
+                                }`}
+                              >
+                                {formatBRL(sc.netProfit)}
+                              </div>
+                              <div
+                                className={`text-[10px] ${
+                                  sc.coversLabor
+                                    ? 'text-[#1E6F4C]'
+                                    : severe
+                                      ? 'text-[#A83232]'
+                                      : 'text-[#7A5318]'
+                                }`}
+                              >
+                                {sc.coversLabor ? 'Cobre MO' : 'Não cobre MO'}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="px-3 py-2 bg-[#EAF4EF] border border-[#BCDCC9] rounded-md flex items-baseline justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[#17573B]">No bolso (lucro + MO)</span>
+                      <span
+                        className={`font-mono font-semibold text-sm tabular-nums ${
+                          batchFinancials.totalGainWithLabor >= 0
+                            ? 'text-[#17573B]'
+                            : 'text-[#A83232]'
+                        }`}
+                      >
+                        {formatBRL(batchFinancials.totalGainWithLabor)}
+                      </span>
+                    </div>
+
+                    {batchFinancials.scenarios.pessimisticUncovered && (
+                      <div
+                        className={`flex items-start gap-1.5 px-3 py-2 rounded-md text-xs leading-relaxed border ${
+                          batchFinancials.scenarios.directCostUncovered ||
+                          batchFinancials.scenarios.realisticUncovered
+                            ? 'bg-[#FBECEC] border-[#E5BABA] text-[#8C2323]'
+                            : 'bg-[#FBF4E7] border-[#E6D0A7] text-[#7A5318]'
+                        }`}
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        <span>
+                          {batchFinancials.scenarios.directCostUncovered
+                            ? 'Não cobre nem o custo direto certo.'
+                            : batchFinancials.scenarios.realisticUncovered
+                              ? 'Não cobre MO nos cenários realista e pessimista.'
+                              : 'No cenário pessimista (+30%), o preço não cobre toda a sua MO.'}{' '}
+                          Mínimo para empatar:{' '}
+                          <strong className="font-mono tabular-nums">
+                            {formatBRL(batchFinancials.scenarios.minUnitPriceForPessimistic)}/
+                            {draft.yieldUnit}
+                          </strong>
+                          .
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             )}

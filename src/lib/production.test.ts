@@ -7,6 +7,7 @@ import {
   computePieQtyFromDiameter,
   computeProductionTime,
   computeRecipeBatchFinancials,
+  formatBRLRange,
   formatDurationMinutes,
   getEffectiveProductionShortcuts,
   isPieOrCakeRecipe,
@@ -410,5 +411,87 @@ test('Recipe batch financials match existing RecipeCostBreakdown totals', () => 
   assert.equal(f.netProfit, Number((480 - breakdown.totalBatchCost).toFixed(4)));
   assert.equal(f.totalGainWithLabor, Number((480 - (breakdown.totalBatchCost - breakdown.laborCost)).toFixed(4)));
 });
+
+test('Three labor scenarios (otimista -20%, realista base, pessimista +30%) produce profit range and constant noBolso', () => {
+  // Donuts 48 un: directCost = 60, baseLabor = 100 (150 min * R$ 40/h), retail sale = 480
+  const plan = calculateProductionPlan(donutsBase48, 48, sampleIngredients, [donutsBase48], baseSettings, {});
+  const s = plan.financials.scenarios;
+
+  // Otimista: 0.8x = 120 min, MO = 80, totalCost = 140, profit = 340, noBolso = 420
+  assert.equal(s.otimista.laborMinutes, 120);
+  assert.equal(s.otimista.laborCost, 80);
+  assert.equal(s.otimista.totalCost, 140);
+  assert.equal(s.otimista.netProfit, 340);
+  assert.equal(s.otimista.noBolso, 420);
+  assert.equal(s.otimista.coversLabor, true);
+
+  // Realista: 1.0x = 150 min, MO = 100, totalCost = 160, profit = 320, noBolso = 420
+  assert.equal(s.realista.laborMinutes, 150);
+  assert.equal(s.realista.laborCost, 100);
+  assert.equal(s.realista.totalCost, 160);
+  assert.equal(s.realista.netProfit, 320);
+  assert.equal(s.realista.noBolso, 420);
+  assert.equal(s.realista.coversLabor, true);
+
+  // Pessimista: 1.3x = 195 min, MO = 130, totalCost = 190, profit = 290, noBolso = 420
+  assert.equal(s.pessimista.laborMinutes, 195);
+  assert.equal(s.pessimista.laborCost, 130);
+  assert.equal(s.pessimista.totalCost, 190);
+  assert.equal(s.pessimista.netProfit, 290);
+  assert.equal(s.pessimista.noBolso, 420);
+  assert.equal(s.pessimista.coversLabor, true);
+
+  // Range summary & flags
+  assert.equal(s.profitMin, 290);
+  assert.equal(s.profitMax, 340);
+  assert.equal(s.laborMin, 80);
+  assert.equal(s.laborMax, 130);
+  assert.equal(s.pessimisticUncovered, false);
+  assert.equal(s.realisticUncovered, false);
+  assert.equal(s.directCostUncovered, false);
+  assert.match(formatBRLRange(290, 340), /290,00.*a.*340,00/);
+  assert.doesNotMatch(formatBRLRange(100, 100), / a /);
+});
+
+test('Warning triggers when sale covers realista MO but NOT pessimista MO, with accurate break-even price', () => {
+  // 48 un * 3.645833... = R$ 175 sale; direct = 60, realista MO = 100 (profit +15), pessimista MO = 130 (profit -15)
+  const tightRecipe: Recipe = {
+    ...donutsBase48,
+    currentRetailPrice: 175 / 48,
+    deliveryCostPerUnit: 0,
+    paymentFeePercent: 0,
+  };
+  const plan = calculateProductionPlan(tightRecipe, 48, sampleIngredients, [tightRecipe], baseSettings, {});
+  const s = plan.financials.scenarios;
+
+  assert.equal(s.otimista.coversLabor, true);
+  assert.equal(s.realista.coversLabor, true);
+  assert.equal(s.pessimista.coversLabor, false);
+  assert.equal(s.pessimisticUncovered, true);
+  assert.equal(s.realisticUncovered, false);
+  assert.equal(s.directCostUncovered, false);
+  assert.equal(Number(s.pessimisticShortfall.toFixed(2)), 15);
+  assert.equal(Number(s.realista.noBolso.toFixed(2)), 115);
+
+  // Verify break-even price with fees & delivery actually gives netProfit ≈ 0 in pessimistic scenario
+  const feeRecipe: Recipe = {
+    ...donutsBase48,
+    currentRetailPrice: 3.5,
+    deliveryCostPerUnit: 0.5,
+    paymentFeePercent: 10,
+  };
+  const feePlan = calculateProductionPlan(feeRecipe, 48, sampleIngredients, [feeRecipe], baseSettings, {});
+  const breakEven = feePlan.financials.scenarios.minUnitPriceForPessimistic;
+  const breakEvenCheck = calculateProductionPlan(
+    { ...feeRecipe, currentRetailPrice: breakEven },
+    48,
+    sampleIngredients,
+    [{ ...feeRecipe, currentRetailPrice: breakEven }],
+    baseSettings,
+    {}
+  );
+  assert.ok(Math.abs(breakEvenCheck.financials.scenarios.pessimista.netProfit) < 0.05);
+});
+
 
 

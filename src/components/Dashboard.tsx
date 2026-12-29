@@ -1,4 +1,13 @@
-import { ChefHat, Copy, FileText, Pencil, Search, Trash2, UtensilsCrossed } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChefHat,
+  Copy,
+  FileText,
+  Pencil,
+  Search,
+  Trash2,
+  UtensilsCrossed,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   calculateRecipeBreakdown,
@@ -7,7 +16,7 @@ import {
   formatQty,
   getLaborRate,
 } from '../lib/calc';
-import { computeRecipeBatchFinancials } from '../lib/production';
+import { computeRecipeBatchFinancials, formatBRLRange } from '../lib/production';
 import type { AppData, Recipe, RecipeCostBreakdown } from '../types';
 
 interface DashboardProps {
@@ -361,13 +370,16 @@ export function Dashboard({
                             <span>{batch.channelLabel}</span>
                           </div>
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-[#6B645C]">Custo total</span>
+                            <span className="text-[#6B645C]">Custo direto certo</span>
                             <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
-                              {formatBRL(batch.totalCostWithLabor)}
+                              {formatBRL(batch.directCostWithoutLabor)}
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#8C847B] font-mono tabular-nums text-right">
-                            Sem MO {formatBRL(batch.directCostWithoutLabor)} + MO {formatBRL(batch.laborCost)}
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-[#6B645C]">MO est. (−20% a +30%)</span>
+                            <span className="font-mono text-[11px] text-[#6B645C] tabular-nums text-right">
+                              {formatBRLRange(batch.scenarios.laborMin, batch.scenarios.laborMax)}
+                            </span>
                           </div>
                           <div className="flex items-baseline justify-between gap-2">
                             <span className="text-[#6B645C]">Total venda</span>
@@ -375,27 +387,32 @@ export function Dashboard({
                               {batch.hasSalePrice ? formatBRL(batch.totalSale) : '—'}
                             </span>
                           </div>
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-[#6B645C]">Lucro líquido</span>
+                          <div className="flex items-baseline justify-between gap-2 pt-1 border-t border-dashed border-[#E6E2DB]">
+                            <span className="text-[#6B645C]">Lucro (faixa)</span>
                             <span
-                              className={`font-mono font-semibold tabular-nums ${
+                              className={`font-mono font-semibold tabular-nums text-right ${
                                 !batch.hasSalePrice
                                   ? 'text-[#8C847B]'
-                                  : batch.netProfit >= 0
-                                    ? 'text-[#1E6F4C]'
-                                    : 'text-[#A83232]'
+                                  : batch.scenarios.profitMin < 0
+                                    ? 'text-[#A83232]'
+                                    : 'text-[#1E6F4C]'
                               }`}
                             >
-                              {batch.hasSalePrice ? formatBRL(batch.netProfit) : '—'}
+                              {batch.hasSalePrice
+                                ? formatBRLRange(
+                                    batch.scenarios.profitMin,
+                                    batch.scenarios.profitMax
+                                  )
+                                : '—'}
                             </span>
                           </div>
-                          <div className="pt-1.5 mt-1 border-t border-[#E6E2DB] flex items-baseline justify-between gap-2">
-                            <span className="font-medium text-[#1E6F4C]">No bolso (lucro + MO)</span>
+                          <div className="px-2.5 py-2 bg-[#EAF4EF] border border-[#BCDCC9] rounded flex items-baseline justify-between gap-2">
+                            <span className="font-semibold text-[#17573B]">No bolso (lucro + MO)</span>
                             <span
                               className={`font-mono font-semibold tabular-nums ${
                                 batch.hasSalePrice && batch.totalGainWithLabor < 0
                                   ? 'text-[#A83232]'
-                                  : 'text-[#1E6F4C]'
+                                  : 'text-[#17573B]'
                               }`}
                             >
                               {batch.hasSalePrice
@@ -403,6 +420,30 @@ export function Dashboard({
                                 : formatBRL(batch.laborCost)}
                             </span>
                           </div>
+                          {batch.hasSalePrice && batch.scenarios.pessimisticUncovered && (
+                            <div
+                              className={`flex items-start gap-1.5 px-2.5 py-1.5 rounded text-[11px] leading-snug border ${
+                                batch.scenarios.directCostUncovered ||
+                                batch.scenarios.realisticUncovered
+                                  ? 'bg-[#FBECEC] border-[#E5BABA] text-[#8C2323]'
+                                  : 'bg-[#FBF4E7] border-[#E6D0A7] text-[#7A5318]'
+                              }`}
+                            >
+                              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                              <span>
+                                {batch.scenarios.directCostUncovered
+                                  ? 'Abaixo do custo direto certo.'
+                                  : batch.scenarios.realisticUncovered
+                                    ? 'Não cobre MO realista/pessimista.'
+                                    : 'Não cobre MO pessimista (+30%).'}{' '}
+                                Mín.:{' '}
+                                <strong className="font-mono tabular-nums">
+                                  {formatBRL(batch.scenarios.minUnitPriceForPessimistic)}/
+                                  {recipe.yieldUnit}
+                                </strong>
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </>
                     )}

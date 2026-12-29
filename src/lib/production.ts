@@ -92,6 +92,75 @@ export interface ProductionCostSummary {
 
 export type ProductionSaleChannel = 'varejo' | 'atacado' | 'sugerido70';
 
+export type LaborScenarioKey = 'otimista' | 'realista' | 'pessimista';
+
+export interface LaborScenarioConfig {
+  key: LaborScenarioKey;
+  label: string;
+  multiplier: number;
+  deltaLabel: string;
+  description: string;
+}
+
+export const LABOR_SCENARIOS: readonly LaborScenarioConfig[] = [
+  {
+    key: 'otimista',
+    label: 'Otimista',
+    multiplier: 0.8,
+    deltaLabel: '−20%',
+    description: 'Lote fluido, sem imprevistos',
+  },
+  {
+    key: 'realista',
+    label: 'Realista',
+    multiplier: 1.0,
+    deltaLabel: 'base',
+    description: 'Tempo estimado da receita',
+  },
+  {
+    key: 'pessimista',
+    label: 'Pessimista',
+    multiplier: 1.3,
+    deltaLabel: '+30%',
+    description: 'Imprevistos e limpeza extra',
+  },
+] as const;
+
+export interface LaborScenarioResult {
+  key: LaborScenarioKey;
+  label: string;
+  multiplier: number;
+  deltaLabel: string;
+  description: string;
+  laborMinutes: number;
+  laborCost: number;
+  totalCost: number;
+  netProfit: number;
+  netMarginPercent: number;
+  noBolso: number;
+  coversLabor: boolean;
+}
+
+export interface ProductionLaborScenarios {
+  otimista: LaborScenarioResult;
+  realista: LaborScenarioResult;
+  pessimista: LaborScenarioResult;
+  list: LaborScenarioResult[];
+  laborMin: number;
+  laborMax: number;
+  totalCostMin: number;
+  totalCostMax: number;
+  profitMin: number;
+  profitMax: number;
+  profitMarginMin: number;
+  profitMarginMax: number;
+  pessimisticShortfall: number;
+  pessimisticUncovered: boolean;
+  realisticUncovered: boolean;
+  directCostUncovered: boolean;
+  minUnitPriceForPessimistic: number;
+}
+
 export interface ProductionFinancialSummary {
   channel: ProductionSaleChannel;
   channelLabel: string;
@@ -107,6 +176,7 @@ export interface ProductionFinancialSummary {
   totalGainWithLabor: number;
   netMarginPercent: number;
   totalGainMarginPercent: number;
+  scenarios: ProductionLaborScenarios;
 }
 
 export interface ProductionPlan {
@@ -344,14 +414,124 @@ export function getDefaultSaleChannel(
   return 'sugerido70';
 }
 
+export function formatBRLRange(min: number, max: number): string {
+  const safeMin = Number.isFinite(min) ? min : 0;
+  const safeMax = Number.isFinite(max) ? max : 0;
+  const fmt = (v: number) =>
+    v.toLocaleString('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  if (Math.abs(safeMax - safeMin) < 0.01) {
+    return fmt(safeMin);
+  }
+  return `${fmt(safeMin)} a ${fmt(safeMax)}`;
+}
+
+/**
+ * Computes three estimated labor scenarios (otimista −20%, realista base, pessimista +30%)
+ * while keeping direct certain costs (ingredients + packaging + operational) constant.
+ *
+ * `noBolso` (lucro líquido + sua MO) equals `totalSale - directCostCertain - delivery - fees`,
+ * so it stays identical across scenarios — what changes is how much pays your labor vs pure profit.
+ */
+export function computeLaborScenarios(params: {
+  directCostCertain: number;
+  baseLaborCost: number;
+  baseActiveMinutes: number;
+  desiredQty: number;
+  totalSale: number;
+  deliveryCostTotal: number;
+  paymentFeeRate: number;
+  paymentFeeTotal: number;
+  hasSalePrice: boolean;
+}): ProductionLaborScenarios {
+  const {
+    directCostCertain,
+    baseLaborCost,
+    baseActiveMinutes,
+    desiredQty,
+    totalSale,
+    deliveryCostTotal,
+    paymentFeeRate,
+    paymentFeeTotal,
+    hasSalePrice,
+  } = params;
+
+  const noBolsoValue = hasSalePrice
+    ? cleanFloat(totalSale - directCostCertain - deliveryCostTotal - paymentFeeTotal, 4)
+    : 0;
+
+  const results: LaborScenarioResult[] = LABOR_SCENARIOS.map((cfg) => {
+    const laborMinutes = cleanFloat(Math.max(0, baseActiveMinutes) * cfg.multiplier, 2);
+    const laborCost = cleanFloat(Math.max(0, baseLaborCost) * cfg.multiplier, 4);
+    const totalCost = cleanFloat(directCostCertain + laborCost, 4);
+    const netProfit = hasSalePrice
+      ? cleanFloat(totalSale - totalCost - deliveryCostTotal - paymentFeeTotal, 4)
+      : 0;
+    const netMarginPercent =
+      hasSalePrice && totalSale > 0 ? cleanFloat((netProfit / totalSale) * 100, 1) : 0;
+
+    return {
+      key: cfg.key,
+      label: cfg.label,
+      multiplier: cfg.multiplier,
+      deltaLabel: cfg.deltaLabel,
+      description: cfg.description,
+      laborMinutes,
+      laborCost,
+      totalCost,
+      netProfit,
+      netMarginPercent,
+      noBolso: noBolsoValue,
+      coversLabor: hasSalePrice ? netProfit >= -0.0001 : true,
+    };
+  });
+
+  const otimista = results[0];
+  const realista = results[1];
+  const pessimista = results[2];
+
+  const directCostUncovered = hasSalePrice && noBolsoValue < -0.0001;
+  const realisticUncovered = hasSalePrice && realista.netProfit < -0.0001;
+  const pessimisticUncovered = hasSalePrice && pessimista.netProfit < -0.0001;
+  const pessimisticShortfall = pessimisticUncovered ? cleanFloat(Math.abs(pessimista.netProfit), 4) : 0;
+
+  const safeQty = desiredQty > 0 ? desiredQty : 0;
+  const minUnitPriceForPessimistic =
+    safeQty > 0 && paymentFeeRate < 1
+      ? cleanFloat((pessimista.totalCost + deliveryCostTotal) / (safeQty * (1 - paymentFeeRate)), 4)
+      : 0;
+
+  return {
+    otimista,
+    realista,
+    pessimista,
+    list: results,
+    laborMin: otimista.laborCost,
+    laborMax: pessimista.laborCost,
+    totalCostMin: otimista.totalCost,
+    totalCostMax: pessimista.totalCost,
+    profitMin: pessimista.netProfit,
+    profitMax: otimista.netProfit,
+    profitMarginMin: pessimista.netMarginPercent,
+    profitMarginMax: otimista.netMarginPercent,
+    pessimisticShortfall,
+    pessimisticUncovered,
+    realisticUncovered,
+    directCostUncovered,
+    minUnitPriceForPessimistic,
+  };
+}
+
 /**
  * Computes clear production financials separating:
- * - directCostWithoutLabor: money leaving the business (ingredients + subrecipes + waste + packaging + operational)
- * - laborCost: your active work paid at the recipe's individual labor rate
- * - totalCostWithLabor: total pricing cost (direct + labor)
- * - totalSale: revenue at the selected channel
- * - netProfit: profit above ALL costs (already paying your labor)
- * - totalGainWithLabor: netProfit + laborCost (everything that comes back to you if you produced it)
+ * - directCostWithoutLabor: custo direto certo (ingredients + subrecipes + waste + packaging + operational)
+ * - laborCost: realistic estimated labor at the recipe's individual hourly rate
+ * - scenarios: otimista (−20%), realista (base), pessimista (+30%) MO with profit range
+ * - totalGainWithLabor ("no bolso"): netProfit + laborCost (identical across scenarios!)
  */
 export function computeProductionFinancials(
   recipe: Pick<
@@ -361,7 +541,8 @@ export function computeProductionFinancials(
   desiredQty: number,
   costs: ProductionCostSummary,
   baseBreakdown: Pick<RecipeCostBreakdown, 'suggestedTiers'>,
-  requestedChannel?: ProductionSaleChannel
+  requestedChannel?: ProductionSaleChannel,
+  activeMinutes?: number
 ): ProductionFinancialSummary {
   const safeDesiredQty = Number.isFinite(desiredQty) && desiredQty > 0 ? desiredQty : 0;
   const channel = requestedChannel ?? getDefaultSaleChannel(recipe);
@@ -418,6 +599,25 @@ export function computeProductionFinancials(
   const totalGainMarginPercent =
     hasSalePrice && totalSale > 0 ? cleanFloat((totalGainWithLabor / totalSale) * 100, 1) : 0;
 
+  const baseActiveMinutes =
+    typeof activeMinutes === 'number' && Number.isFinite(activeMinutes)
+      ? Math.max(0, activeMinutes)
+      : costs.laborRatePerHour > 0
+        ? (costs.laborCost / costs.laborRatePerHour) * 60
+        : 0;
+
+  const scenarios = computeLaborScenarios({
+    directCostCertain: directCostWithoutLabor,
+    baseLaborCost: laborCost,
+    baseActiveMinutes,
+    desiredQty: safeDesiredQty,
+    totalSale,
+    deliveryCostTotal,
+    paymentFeeRate,
+    paymentFeeTotal,
+    hasSalePrice,
+  });
+
   return {
     channel,
     channelLabel,
@@ -433,6 +633,7 @@ export function computeProductionFinancials(
     totalGainWithLabor,
     netMarginPercent,
     totalGainMarginPercent,
+    scenarios,
   };
 }
 
@@ -444,6 +645,7 @@ export function computeRecipeBatchFinancials(
   recipe: Pick<
     Recipe,
     | 'yieldQty'
+    | 'prepTimeMinutes'
     | 'laborLevel'
     | 'currentRetailPrice'
     | 'currentWholesalePrice'
@@ -470,7 +672,14 @@ export function computeRecipeBatchFinancials(
     baseBatchCost: breakdown.totalBatchCost,
     baseUnitCost: breakdown.unitCost,
   };
-  return computeProductionFinancials(recipe, safeYield, costs, breakdown, requestedChannel);
+  return computeProductionFinancials(
+    recipe,
+    safeYield,
+    costs,
+    breakdown,
+    requestedChannel,
+    Math.max(0, recipe.prepTimeMinutes || 0)
+  );
 }
 
 function formatNoteCurrency(value: number): string {
@@ -778,7 +987,8 @@ export function calculateProductionPlan(
     safeDesiredQty,
     costs,
     baseBreakdown,
-    saleChannel
+    saleChannel,
+    time.activeMinutes
   );
 
   const shortageCount = deductionLines.filter((l) => l.willGoNegative).length;

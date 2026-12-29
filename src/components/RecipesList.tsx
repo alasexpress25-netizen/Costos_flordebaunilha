@@ -1,4 +1,4 @@
-import { ChefHat, Copy, FileText, Pencil, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChefHat, Copy, FileText, Pencil, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   calculateRecipeBreakdown,
@@ -6,7 +6,7 @@ import {
   formatPercent,
   formatQty,
 } from '../lib/calc';
-import { computeRecipeBatchFinancials } from '../lib/production';
+import { computeRecipeBatchFinancials, formatBRLRange } from '../lib/production';
 import type { ProductionSaleChannel } from '../lib/production';
 import type { AppData, Recipe } from '../types';
 
@@ -65,7 +65,7 @@ export function RecipesList({
             Receitas e Subreceitas
           </h1>
           <p className="mt-1 text-sm text-[#6B645C]">
-            Lote base com custo (sem MO + MO), total de venda, lucro líquido e ganho total no bolso.
+            Separação entre custo direto certo e mão de obra estimada (otimista −20%, realista e pessimista +30%), com lucro em faixa e ganho no bolso.
           </p>
         </div>
         <button
@@ -144,8 +144,8 @@ export function RecipesList({
       </div>
 
       <p className="text-xs text-[#6B645C] -mt-2">
-        <strong>Lucro líquido</strong> = venda − custo total (já paga sua mão de obra).{' '}
-        <strong className="text-[#1E6F4C]">No bolso</strong> = lucro líquido + sua mão de obra.
+        <strong>Lucro (faixa)</strong> = do cenário pessimista (+30% MO) ao otimista (−20% MO).{' '}
+        <strong className="text-[#17573B]">No bolso</strong> = lucro + sua MO (igual nos 3 cenários).
       </p>
 
       <div className="bg-white border border-[#E6E2DB] rounded-lg overflow-hidden">
@@ -186,62 +186,91 @@ export function RecipesList({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-x-4 gap-y-2 bg-[#FAF9F7] border border-[#E6E2DB] rounded-md p-3 text-xs">
-                  <div>
-                    <div className="text-[#6B645C]">Custo total</div>
-                    <div className="font-mono text-sm font-semibold text-[#1F1B18] tabular-nums">
-                      {formatBRL(f.totalCostWithLabor)}
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-2 bg-[#FAF9F7] border border-[#E6E2DB] rounded-md p-3 text-xs">
+                    <div>
+                      <div className="text-[#6B645C]">Direto certo</div>
+                      <div className="font-mono text-sm font-semibold text-[#1F1B18] tabular-nums">
+                        {formatBRL(f.directCostWithoutLabor)}
+                      </div>
+                      <div className="font-mono text-[10px] text-[#8C847B] tabular-nums">
+                        MO est. {formatBRLRange(f.scenarios.laborMin, f.scenarios.laborMax)}
+                      </div>
                     </div>
-                    <div className="font-mono text-[10px] text-[#8C847B] tabular-nums">
-                      Sem MO {formatBRL(f.directCostWithoutLabor)} + MO {formatBRL(f.laborCost)}
+
+                    <div>
+                      <div className="text-[#6B645C]">Total venda</div>
+                      <div className="font-mono text-sm font-semibold text-[#5C2A35] tabular-nums">
+                        {f.hasSalePrice ? formatBRL(f.totalSale) : '—'}
+                      </div>
+                      <div className="font-mono text-[10px] text-[#8C847B] tabular-nums">
+                        {f.hasSalePrice
+                          ? `${formatBRL(f.unitSalePrice)}/${recipe.yieldUnit}`
+                          : 'Defina na receita'}
+                      </div>
+                    </div>
+
+                    <div className="col-span-2 pt-1.5 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2">
+                      <span className="text-[#6B645C]">Lucro (faixa)</span>
+                      <div className="text-right">
+                        <div
+                          className={`font-mono text-sm font-semibold tabular-nums ${
+                            !f.hasSalePrice
+                              ? 'text-[#8C847B]'
+                              : f.scenarios.profitMin < 0
+                                ? 'text-[#A83232]'
+                                : 'text-[#1E6F4C]'
+                          }`}
+                        >
+                          {f.hasSalePrice
+                            ? formatBRLRange(f.scenarios.profitMin, f.scenarios.profitMax)
+                            : '—'}
+                        </div>
+                        {f.hasSalePrice && (
+                          <div className="font-mono text-[10px] text-[#8C847B] tabular-nums">
+                            {formatPercent(f.scenarios.profitMarginMin)} a{' '}
+                            {formatPercent(f.scenarios.profitMarginMax)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="col-span-2 px-2.5 py-2 bg-[#EAF4EF] border border-[#BCDCC9] rounded flex items-baseline justify-between gap-2">
+                      <span className="text-[#17573B] font-semibold">No bolso (lucro + MO)</span>
+                      <span
+                        className={`font-mono text-sm font-semibold tabular-nums ${
+                          f.hasSalePrice && f.totalGainWithLabor < 0
+                            ? 'text-[#A83232]'
+                            : 'text-[#17573B]'
+                        }`}
+                      >
+                        {f.hasSalePrice ? formatBRL(f.totalGainWithLabor) : formatBRL(f.laborCost)}
+                      </span>
                     </div>
                   </div>
 
-                  <div>
-                    <div className="text-[#6B645C]">Total venda</div>
-                    <div className="font-mono text-sm font-semibold text-[#5C2A35] tabular-nums">
-                      {f.hasSalePrice ? formatBRL(f.totalSale) : '—'}
-                    </div>
-                    <div className="font-mono text-[10px] text-[#8C847B] tabular-nums">
-                      {f.hasSalePrice
-                        ? `${formatBRL(f.unitSalePrice)}/${recipe.yieldUnit}`
-                        : 'Defina na receita'}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-[#6B645C]">Lucro líq.</div>
+                  {f.hasSalePrice && f.scenarios.pessimisticUncovered && (
                     <div
-                      className={`font-mono text-sm font-semibold tabular-nums ${
-                        !f.hasSalePrice
-                          ? 'text-[#8C847B]'
-                          : f.netProfit >= 0
-                            ? 'text-[#1E6F4C]'
-                            : 'text-[#A83232]'
+                      className={`flex items-start gap-1.5 px-2.5 py-2 rounded text-[11px] leading-snug border ${
+                        f.scenarios.directCostUncovered || f.scenarios.realisticUncovered
+                          ? 'bg-[#FBECEC] border-[#E5BABA] text-[#8C2323]'
+                          : 'bg-[#FBF4E7] border-[#E6D0A7] text-[#7A5318]'
                       }`}
                     >
-                      {f.hasSalePrice ? formatBRL(f.netProfit) : '—'}
+                      <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                      <span>
+                        {f.scenarios.directCostUncovered
+                          ? 'Não cobre nem o custo direto certo.'
+                          : f.scenarios.realisticUncovered
+                            ? 'Não cobre MO no realista nem no pessimista.'
+                            : 'Não cobre MO no cenário pessimista (+30%).'}{' '}
+                        Mín.:{' '}
+                        <strong className="font-mono tabular-nums">
+                          {formatBRL(f.scenarios.minUnitPriceForPessimistic)}/{recipe.yieldUnit}
+                        </strong>
+                      </span>
                     </div>
-                    <div className="text-[10px] text-[#8C847B]">
-                      {f.hasSalePrice ? `${formatPercent(f.netMarginPercent)} líq.` : '—'}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-[#1E6F4C] font-medium">No bolso</div>
-                    <div
-                      className={`font-mono text-sm font-semibold tabular-nums ${
-                        f.hasSalePrice && f.totalGainWithLabor < 0
-                          ? 'text-[#A83232]'
-                          : 'text-[#1E6F4C]'
-                      }`}
-                    >
-                      {f.hasSalePrice ? formatBRL(f.totalGainWithLabor) : formatBRL(f.laborCost)}
-                    </div>
-                    <div className="text-[10px] text-[#5A6E62]">
-                      {f.hasSalePrice ? 'Lucro + sua MO' : 'Apenas sua MO'}
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-1">
@@ -301,11 +330,10 @@ export function RecipesList({
             <thead>
               <tr className="border-b border-[#E6E2DB] bg-[#FAF9F7] text-xs font-medium text-[#6B645C]">
                 <th className="py-3 px-4">Receita</th>
-                <th className="py-3 px-3 text-right">Rend.</th>
-                <th className="py-3 px-3 text-right">Custo/un</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">Custo total</th>
+                <th className="py-3 px-3 text-right whitespace-nowrap">Direto certo</th>
+                <th className="py-3 px-3 text-right whitespace-nowrap">MO est. (faixa)</th>
                 <th className="py-3 px-3 text-right whitespace-nowrap">Total venda</th>
-                <th className="py-3 px-3 text-right whitespace-nowrap">Lucro líq.</th>
+                <th className="py-3 px-3 text-right whitespace-nowrap">Lucro (faixa)</th>
                 <th className="py-3 px-3 text-right whitespace-nowrap">No bolso</th>
                 <th className="py-3 px-4 text-right">Ações</th>
               </tr>
@@ -313,94 +341,119 @@ export function RecipesList({
             <tbody className="divide-y divide-[#E6E2DB] text-sm">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 px-4 text-center text-[#6B645C]">
+                  <td colSpan={7} className="py-12 px-4 text-center text-[#6B645C]">
                     Nenhuma receita corresponde ao filtro aplicado.
                   </td>
                 </tr>
               ) : (
-                rows.map(({ recipe, breakdown: b, financials: f }) => (
-                  <tr key={recipe.id} className="hover:bg-[#FAF9F7] transition-colors">
-                    <td className="py-3 px-4">
-                      <button
-                        type="button"
-                        onClick={() => onEditRecipe(recipe.id)}
-                        className="font-medium text-[#1F1B18] hover:text-[#5C2A35] text-left cursor-pointer"
-                      >
-                        {recipe.name}
-                      </button>
-                      <div className="text-xs text-[#8C847B]">
-                        {recipe.isSubrecipe ? 'Subreceita' : recipe.category}
-                        {recipe.subrecipes.length > 0 &&
-                          ` · ${recipe.subrecipes.length} ${
-                            recipe.subrecipes.length === 1 ? 'subreceita' : 'subreceitas'
-                          }`}
-                        {recipe.isExample && (
-                          <span className="text-[#9A6B25]"> · Exemplo fictício</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums text-[#6B645C] whitespace-nowrap">
-                      {formatQty(recipe.yieldQty)} {recipe.yieldUnit}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums text-[#6B645C] whitespace-nowrap">
-                      {formatBRL(b.unitCost)}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      <div className="font-semibold text-[#1F1B18]">
-                        {formatBRL(f.totalCostWithLabor)}
-                      </div>
-                      <div className="text-[11px] text-[#8C847B]">
-                        Sem MO {formatBRL(f.directCostWithoutLabor)} + MO {formatBRL(f.laborCost)}
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      {f.hasSalePrice ? (
-                        <div>
-                          <div className="font-medium text-[#5C2A35]">
-                            {formatBRL(f.totalSale)}
-                          </div>
-                          <div className="text-[11px] font-sans text-[#8C847B]">
-                            {f.channelLabel} · {formatBRL(f.unitSalePrice)}/{recipe.yieldUnit}
-                          </div>
+                rows.map(({ recipe, breakdown: b, financials: f }) => {
+                  const hasPessWarning = f.hasSalePrice && f.scenarios.pessimisticUncovered;
+                  const isSevere = f.scenarios.directCostUncovered || f.scenarios.realisticUncovered;
+                  return (
+                    <tr key={recipe.id} className="hover:bg-[#FAF9F7] transition-colors">
+                      <td className="py-3 px-4">
+                        <button
+                          type="button"
+                          onClick={() => onEditRecipe(recipe.id)}
+                          className="font-medium text-[#1F1B18] hover:text-[#5C2A35] text-left cursor-pointer"
+                        >
+                          {recipe.name}
+                        </button>
+                        <div className="text-xs text-[#8C847B]">
+                          {recipe.isSubrecipe ? 'Subreceita' : recipe.category} ·{' '}
+                          <span className="font-mono tabular-nums">
+                            {formatQty(recipe.yieldQty)} {recipe.yieldUnit}
+                          </span>{' '}
+                          ·{' '}
+                          <span className="font-mono tabular-nums">
+                            {formatBRL(b.unitCost)}/{recipe.yieldUnit}
+                          </span>
+                          {recipe.isExample && (
+                            <span className="text-[#9A6B25]"> · Exemplo fictício</span>
+                          )}
                         </div>
-                      ) : (
-                        <span className="text-[#8C847B]">—</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      {f.hasSalePrice ? (
-                        <div>
+                        {hasPessWarning && (
                           <div
-                            className={`font-semibold ${
-                              f.netProfit >= 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
+                            className={`mt-1 inline-flex items-center gap-1 text-[11px] font-medium ${
+                              isSevere ? 'text-[#A83232]' : 'text-[#7A5318]'
                             }`}
                           >
-                            {formatBRL(f.netProfit)}
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                            <span>
+                              {f.scenarios.directCostUncovered
+                                ? 'Abaixo do custo direto'
+                                : f.scenarios.realisticUncovered
+                                  ? 'Não cobre MO realista/pessimista'
+                                  : 'Não cobre MO pessimista'}{' '}
+                              · mín.{' '}
+                              <span className="font-mono tabular-nums">
+                                {formatBRL(f.scenarios.minUnitPriceForPessimistic)}/{recipe.yieldUnit}
+                              </span>
+                            </span>
                           </div>
-                          <div className="text-[11px] text-[#8C847B]">
-                            {formatPercent(f.netMarginPercent)} líq.
-                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        <div className="font-semibold text-[#1F1B18]">
+                          {formatBRL(f.directCostWithoutLabor)}
                         </div>
-                      ) : (
-                        <span className="text-[#8C847B]">—</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap bg-[#F7FAF8]/70">
-                      <div
-                        className={`font-semibold ${
-                          f.hasSalePrice && f.totalGainWithLabor < 0
-                            ? 'text-[#A83232]'
-                            : 'text-[#1E6F4C]'
-                        }`}
-                      >
-                        {f.hasSalePrice ? formatBRL(f.totalGainWithLabor) : formatBRL(f.laborCost)}
-                      </div>
-                      <div className="text-[11px] font-sans text-[#5A6E62]">
-                        {f.hasSalePrice
-                          ? `Lucro + MO (${formatPercent(f.totalGainMarginPercent)})`
-                          : 'Só MO'}
-                      </div>
-                    </td>
+                        <div className="text-[11px] font-sans text-[#8C847B]">
+                          Mat. + emb. + op.
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap text-xs text-[#6B645C]">
+                        <div>{formatBRLRange(f.scenarios.laborMin, f.scenarios.laborMax)}</div>
+                        <div className="text-[11px] text-[#8C847B]">
+                          base {formatBRL(f.scenarios.realista.laborCost)}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        {f.hasSalePrice ? (
+                          <div>
+                            <div className="font-medium text-[#5C2A35]">
+                              {formatBRL(f.totalSale)}
+                            </div>
+                            <div className="text-[11px] font-sans text-[#8C847B]">
+                              {f.channelLabel} · {formatBRL(f.unitSalePrice)}/{recipe.yieldUnit}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[#8C847B]">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        {f.hasSalePrice ? (
+                          <div>
+                            <div
+                              className={`font-semibold ${
+                                f.scenarios.profitMin < 0 ? 'text-[#A83232]' : 'text-[#1E6F4C]'
+                              }`}
+                            >
+                              {formatBRLRange(f.scenarios.profitMin, f.scenarios.profitMax)}
+                            </div>
+                            <div className="text-[11px] text-[#8C847B]">
+                              {formatPercent(f.scenarios.profitMarginMin)} a{' '}
+                              {formatPercent(f.scenarios.profitMarginMax)}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[#8C847B]">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap bg-[#EAF4EF]/65">
+                        <div
+                          className={`font-semibold ${
+                            f.hasSalePrice && f.totalGainWithLabor < 0
+                              ? 'text-[#A83232]'
+                              : 'text-[#17573B]'
+                          }`}
+                        >
+                          {f.hasSalePrice ? formatBRL(f.totalGainWithLabor) : formatBRL(f.laborCost)}
+                        </div>
+                        <div className="text-[11px] font-sans text-[#2D6A4F]">
+                          {f.hasSalePrice ? 'Lucro + MO' : 'Só MO'}
+                        </div>
+                      </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -451,7 +504,8 @@ export function RecipesList({
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
