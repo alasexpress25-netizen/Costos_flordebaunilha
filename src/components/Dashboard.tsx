@@ -238,8 +238,12 @@ export function Dashboard({
           {filteredRecipes.map((recipe) => {
             const b = breakdownMap.get(recipe.id)!;
             const suggested70 = b.suggestedTiers.find((t) => t.marginPercent === 70) || b.suggestedTiers[1] || b.suggestedTiers[0];
-            const isHealthyRetail = b.retail ? b.retail.netProfit > 0 : null;
-            const batch = computeRecipeBatchFinancials(recipe, b);
+            const retailBatch = computeRecipeBatchFinancials(recipe, b, 'varejo');
+            const wholesaleBatch = computeRecipeBatchFinancials(recipe, b, 'atacado');
+            const channels = [
+              { id: 'varejo' as const, label: 'Varejo', data: retailBatch },
+              { id: 'atacado' as const, label: 'Atacado', data: wholesaleBatch },
+            ];
 
             return (
               <article
@@ -321,131 +325,147 @@ export function Dashboard({
                     </div>
 
                     {!recipe.isSubrecipe && (
-                      <>
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-[#6B645C]">Varejo atual</span>
-                          <span className="font-mono tabular-nums text-[#1F1B18]">
-                            {b.retail ? (
-                              <>
-                                {formatBRL(b.retail.price)}{' '}
-                                <span
-                                  className={`text-xs ml-1 ${
-                                    isHealthyRetail ? 'text-[#1E6F4C]' : 'text-[#A83232]'
-                                  }`}
-                                >
-                                  ({formatPercent(b.retail.netMarginOnPricePercent)} líq.)
-                                </span>
-                              </>
-                            ) : (
-                              <span className="text-[#8C847B] font-sans text-xs">Não definido</span>
-                            )}
-                          </span>
-                        </div>
-
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-[#6B645C]">Atacado atual</span>
-                          <span className="font-mono tabular-nums text-[#1F1B18]">
-                            {b.wholesale ? (
-                              <>
-                                {formatBRL(b.wholesale.price)}{' '}
-                                <span
-                                  className={`text-xs ml-1 ${
-                                    b.wholesale.netProfit > 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
-                                  }`}
-                                >
-                                  ({formatPercent(b.wholesale.netMarginOnPricePercent)} líq.)
-                                </span>
-                              </>
-                            ) : (
-                              <span className="text-[#8C847B] font-sans text-xs">Não definido</span>
-                            )}
-                          </span>
-                        </div>
-
-                        <div className="mt-3 pt-3 border-t border-dashed border-[#E6E2DB] bg-[#FAF9F7] rounded-md p-3 space-y-1.5 text-xs">
-                          <div className="flex items-baseline justify-between gap-2 text-[#6B645C]">
+                      <div className="mt-3 pt-3 border-t border-dashed border-[#E6E2DB] space-y-2 text-xs">
+                        {/* Shared certain direct cost + estimated MO range for the base batch */}
+                        <div className="space-y-0.5">
+                          <div className="flex items-baseline justify-between gap-2">
                             <span className="font-medium text-[#1F1B18]">
-                              Lote ({formatQty(recipe.yieldQty)} {recipe.yieldUnit})
+                              Lote base ({formatQty(recipe.yieldQty)} {recipe.yieldUnit})
                             </span>
-                            <span>{batch.channelLabel}</span>
-                          </div>
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-[#6B645C]">Custo direto certo</span>
-                            <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
-                              {formatBRL(batch.directCostWithoutLabor)}
+                            <span className="font-mono text-[11px] text-[#6B645C] tabular-nums">
+                              Direto {formatBRL(retailBatch.directCostWithoutLabor)}
                             </span>
                           </div>
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-[#6B645C]">MO est. (−20% a +30%)</span>
-                            <span className="font-mono text-[11px] text-[#6B645C] tabular-nums text-right">
-                              {formatBRLRange(batch.scenarios.laborMin, batch.scenarios.laborMax)}
+                          <div className="flex items-baseline justify-between gap-2 text-[11px] text-[#8C847B]">
+                            <span>MO est. (−20% a +30%)</span>
+                            <span className="font-mono tabular-nums">
+                              {formatBRLRange(
+                                retailBatch.scenarios.laborMin,
+                                retailBatch.scenarios.laborMax
+                              )}
                             </span>
                           </div>
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-[#6B645C]">Total venda</span>
-                            <span className="font-mono font-semibold text-[#5C2A35] tabular-nums">
-                              {batch.hasSalePrice ? formatBRL(batch.totalSale) : '—'}
-                            </span>
-                          </div>
-                          <div className="flex items-baseline justify-between gap-2 pt-1 border-t border-dashed border-[#E6E2DB]">
-                            <span className="text-[#6B645C]">Lucro (faixa)</span>
-                            <span
-                              className={`font-mono font-semibold tabular-nums text-right ${
-                                !batch.hasSalePrice
-                                  ? 'text-[#8C847B]'
-                                  : batch.scenarios.profitMin < 0
-                                    ? 'text-[#A83232]'
-                                    : 'text-[#1E6F4C]'
-                              }`}
-                            >
-                              {batch.hasSalePrice
-                                ? formatBRLRange(
-                                    batch.scenarios.profitMin,
-                                    batch.scenarios.profitMax
-                                  )
-                                : '—'}
-                            </span>
-                          </div>
-                          <div className="px-2.5 py-2 bg-[#EAF4EF] border border-[#BCDCC9] rounded flex items-baseline justify-between gap-2">
-                            <span className="font-semibold text-[#17573B]">No bolso (lucro + MO)</span>
-                            <span
-                              className={`font-mono font-semibold tabular-nums ${
-                                batch.hasSalePrice && batch.totalGainWithLabor < 0
-                                  ? 'text-[#A83232]'
-                                  : 'text-[#17573B]'
-                              }`}
-                            >
-                              {batch.hasSalePrice
-                                ? formatBRL(batch.totalGainWithLabor)
-                                : formatBRL(batch.laborCost)}
-                            </span>
-                          </div>
-                          {batch.hasSalePrice && batch.scenarios.pessimisticUncovered && (
+                        </div>
+
+                        {/* Side-by-side Varejo vs Atacado comparison */}
+                        <div className="grid grid-cols-2 divide-x divide-[#E6E2DB] border border-[#E6E2DB] rounded-md overflow-hidden bg-white">
+                          {channels.map(({ id, label, data: ch }) => {
+                            const hasWarn = ch.hasSalePrice && ch.scenarios.pessimisticUncovered;
+                            const isSevere =
+                              ch.scenarios.directCostUncovered ||
+                              ch.scenarios.realisticUncovered;
+                            const colBg = hasWarn
+                              ? isSevere
+                                ? 'bg-[#FDF4F4]'
+                                : 'bg-[#FBF4E7]/60'
+                              : 'bg-white';
+
+                            return (
+                              <div key={id} className={`flex flex-col ${colBg}`}>
+                                <div className="px-2.5 py-1.5 border-b border-[#E6E2DB] bg-[#FAF9F7]/80 flex items-center justify-between gap-1">
+                                  <span className="font-semibold text-[#1F1B18] text-[11px] uppercase tracking-wide">
+                                    {label}
+                                  </span>
+                                  {hasWarn && (
+                                    <AlertTriangle
+                                      className={`w-3.5 h-3.5 shrink-0 ${
+                                        isSevere ? 'text-[#A83232]' : 'text-[#9A6B25]'
+                                      }`}
+                                      aria-label={`${label}: não cobre MO no cenário pessimista`}
+                                    />
+                                  )}
+                                </div>
+
+                                <div className="p-2.5 space-y-2 flex-1">
+                                  <div>
+                                    <div className="text-[10px] text-[#8C847B]">
+                                      Preço/{recipe.yieldUnit}
+                                    </div>
+                                    <div className="font-mono text-sm font-semibold text-[#1F1B18] tabular-nums">
+                                      {ch.hasSalePrice ? formatBRL(ch.unitSalePrice) : '—'}
+                                    </div>
+                                  </div>
+
+                                  <div>
+                                    <div className="text-[10px] text-[#8C847B]">Total venda</div>
+                                    <div className="font-mono text-xs font-semibold text-[#5C2A35] tabular-nums">
+                                      {ch.hasSalePrice ? formatBRL(ch.totalSale) : '—'}
+                                    </div>
+                                  </div>
+
+                                  <div className="pt-1.5 border-t border-dashed border-[#E6E2DB]">
+                                    <div className="text-[10px] text-[#8C847B]">Lucro (faixa)</div>
+                                    {ch.hasSalePrice ? (
+                                      <div
+                                        className={`font-mono text-[11px] font-semibold tabular-nums leading-snug ${
+                                          ch.scenarios.profitMin < 0
+                                            ? 'text-[#A83232]'
+                                            : 'text-[#1E6F4C]'
+                                        }`}
+                                      >
+                                        <div>{formatBRL(ch.scenarios.profitMin)}</div>
+                                        <div className="text-[10px] font-normal text-[#8C847B]">
+                                          a {formatBRL(ch.scenarios.profitMax)}
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <div className="text-[11px] text-[#8C847B]">Não definido</div>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div
+                                  className={`px-2.5 py-2 border-t border-[#BCDCC9] bg-[#EAF4EF]`}
+                                >
+                                  <div className="text-[10px] font-medium text-[#17573B]">
+                                    No bolso
+                                  </div>
+                                  <div
+                                    className={`font-mono text-xs font-semibold tabular-nums ${
+                                      ch.hasSalePrice && ch.totalGainWithLabor < 0
+                                        ? 'text-[#A83232]'
+                                        : 'text-[#17573B]'
+                                    }`}
+                                  >
+                                    {ch.hasSalePrice ? formatBRL(ch.totalGainWithLabor) : '—'}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Pessimistic MO warnings per channel with minimum unit price */}
+                        {channels.map(({ id, label, data: ch }) =>
+                          ch.hasSalePrice && ch.scenarios.pessimisticUncovered ? (
                             <div
+                              key={`warn-${id}`}
+                              role="alert"
                               className={`flex items-start gap-1.5 px-2.5 py-1.5 rounded text-[11px] leading-snug border ${
-                                batch.scenarios.directCostUncovered ||
-                                batch.scenarios.realisticUncovered
+                                ch.scenarios.directCostUncovered ||
+                                ch.scenarios.realisticUncovered
                                   ? 'bg-[#FBECEC] border-[#E5BABA] text-[#8C2323]'
                                   : 'bg-[#FBF4E7] border-[#E6D0A7] text-[#7A5318]'
                               }`}
                             >
                               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                               <span>
-                                {batch.scenarios.directCostUncovered
-                                  ? 'Abaixo do custo direto certo.'
-                                  : batch.scenarios.realisticUncovered
-                                    ? 'Não cobre MO realista/pessimista.'
-                                    : 'Não cobre MO pessimista (+30%).'}{' '}
+                                <strong>{label}:</strong>{' '}
+                                {ch.scenarios.directCostUncovered
+                                  ? 'não cobre nem o custo direto certo.'
+                                  : ch.scenarios.realisticUncovered
+                                    ? 'não cobre a MO realista nem pessimista.'
+                                    : 'não cobre a MO no cenário pessimista (+30%).'}{' '}
                                 Mín.:{' '}
                                 <strong className="font-mono tabular-nums">
-                                  {formatBRL(batch.scenarios.minUnitPriceForPessimistic)}/
+                                  {formatBRL(ch.scenarios.minUnitPriceForPessimistic)}/
                                   {recipe.yieldUnit}
                                 </strong>
                               </span>
                             </div>
-                          )}
-                        </div>
-                      </>
+                          ) : null
+                        )}
+                      </div>
                     )}
                   </div>
 
