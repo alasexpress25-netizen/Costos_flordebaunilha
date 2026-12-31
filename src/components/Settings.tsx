@@ -10,7 +10,6 @@ import {
   Upload,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { formatBRL } from '../lib/calc';
 import { DEFAULT_PRODUCTION_SHORTCUTS, parseShortcutsInput } from '../lib/production';
 import { HAS_ENV_SUPABASE_CONFIG } from '../lib/config';
 import {
@@ -95,13 +94,8 @@ export function SettingsView({
     [data.recipes]
   );
 
-  const computedHourlyRate =
-    s.monthlyWorkHours > 0 ? s.desiredMonthlyIncome / s.monthlyWorkHours : 0;
-
   const updateSettings = (patch: Partial<Settings>) => {
     const next: Settings = { ...s, ...patch };
-    next.hourlyLaborRate =
-      next.monthlyWorkHours > 0 ? next.desiredMonthlyIncome / next.monthlyWorkHours : 0;
     onUpdateSettings(next);
   };
 
@@ -266,8 +260,8 @@ export function SettingsView({
         </h1>
         <p className="mt-1 text-sm text-[#6B645C]">
           {t(
-            'Ajuste idioma, hora de trabalho, níveis operacionais, margens padrão, backup JSON e sincronização na nuvem.',
-            'Ajusta el idioma, tu hora de trabajo, niveles operativos, márgenes estándar, copia de seguridad JSON y sincronización en la nube.'
+            'Ajuste idioma, dados da confeitaria, níveis operacionais, margens padrão, backup JSON e sincronização na nuvem.',
+            'Ajusta el idioma, datos de la pastelería, niveles operativos, márgenes estándar, copia de seguridad JSON y sincronización en la nube.'
           )}
         </p>
       </div>
@@ -288,145 +282,18 @@ export function SettingsView({
         <LanguageSwitcher className="self-start sm:self-center" />
       </section>
 
-      {/* Mão de obra */}
-      <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-5">
+      {/* Dados da confeitaria */}
+      <section className="bg-white border border-[#E6E2DB] rounded-lg p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-            {t('Calculadora de hora de trabalho', 'Calculadora de hora de trabajo')}
+            {t('Dados da confeitaria', 'Datos de la pastelería')}
           </h2>
           <p className="text-sm text-[#6B645C] mt-0.5">
             {t(
-              'Defina quanto deseja ganhar por mês e quantas horas trabalha. Todas as receitas atualizam automaticamente.',
-              'Define cuánto deseas ganar al mes y cuántas horas trabajas. Todas las recetas se actualizan automáticamente.'
+              'O nome abaixo aparece no cabeçalho da Ficha técnica impressa.',
+              'El nombre de abajo aparece en el encabezado de la Ficha técnica impresa.'
             )}
           </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-          <div>
-            <label className="block text-xs font-medium text-[#6B645C] mb-1">
-              {t('Renda mensal desejada (R$)', 'Ingreso mensual deseado (R$)')}
-            </label>
-            <input
-              type="number"
-              min="0"
-              step="100"
-              value={s.desiredMonthlyIncome || ''}
-              onChange={(e) =>
-                updateSettings({ desiredMonthlyIncome: parseFloat(e.target.value) || 0 })
-              }
-              className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#6B645C] mb-1">
-              {t('Horas trabalhadas por mês', 'Horas trabajadas al mes')}
-            </label>
-            <input
-              type="number"
-              min="1"
-              step="5"
-              value={s.monthlyWorkHours || ''}
-              onChange={(e) =>
-                updateSettings({ monthlyWorkHours: parseFloat(e.target.value) || 1 })
-              }
-              className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
-            />
-          </div>
-
-          <div className="p-3 bg-[#F6EEF0] rounded-md border border-[#DFC6CC]">
-            <div className="text-xs text-[#5C2A35]">
-              {t('Valor da sua hora (global)', 'Valor de tu hora (global)')}
-            </div>
-            <div className="font-mono text-xl font-semibold text-[#5C2A35] tabular-nums">
-              {formatBRL(computedHourlyRate)}/h
-            </div>
-          </div>
-        </div>
-
-        <div className="pt-4 border-t border-[#E6E2DB] space-y-3">
-          <div>
-            <h3 className="text-sm font-semibold text-[#1F1B18]">
-              {t(
-                'Tarifas de mão de obra por tipo de receita (R$/h)',
-                'Tarifas de mano de obra por tipo de receta (R$/h)'
-              )}
-            </h3>
-            <p className="text-xs text-[#6B645C] mt-0.5">
-              {t(
-                'Receitas antigas continuam usando o valor global acima até você escolher uma opção individual na receita.',
-                'Las recetas anteriores siguen usando el valor global de arriba hasta que elijas una opción individual en la receta.'
-              )}
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                {t('Mão de obra simples (R$/h)', 'Mano de obra simple (R$/h)')}
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                value={s.laborRates?.simples ?? computedHourlyRate}
-                onChange={(e) =>
-                  updateSettings({
-                    laborRates: {
-                      simples: parseFloat(e.target.value) || 0,
-                      comum: s.laborRates?.comum ?? computedHourlyRate,
-                      especial: s.laborRates?.especial ?? computedHourlyRate,
-                    },
-                  })
-                }
-                className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                {t('Mão de obra comum (R$/h)', 'Mano de obra común (R$/h)')}
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                value={s.laborRates?.comum ?? computedHourlyRate}
-                onChange={(e) =>
-                  updateSettings({
-                    laborRates: {
-                      simples: s.laborRates?.simples ?? computedHourlyRate,
-                      comum: parseFloat(e.target.value) || 0,
-                      especial: s.laborRates?.especial ?? computedHourlyRate,
-                    },
-                  })
-                }
-                className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#6B645C] mb-1">
-                {t('Mão de obra especial (R$/h)', 'Mano de obra especial (R$/h)')}
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                value={s.laborRates?.especial ?? computedHourlyRate}
-                onChange={(e) =>
-                  updateSettings({
-                    laborRates: {
-                      simples: s.laborRates?.simples ?? computedHourlyRate,
-                      comum: s.laborRates?.comum ?? computedHourlyRate,
-                      especial: parseFloat(e.target.value) || 0,
-                    },
-                  })
-                }
-                className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white border border-[#E6E2DB] rounded-md text-[#1F1B18]"
-              />
-            </div>
-          </div>
         </div>
 
         <div className="max-w-sm">

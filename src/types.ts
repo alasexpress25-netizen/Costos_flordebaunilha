@@ -124,14 +124,13 @@ export type SyncStatus =
 export interface PriceComparison {
   price: number;
   grossProfit: number; // price - directUnitCost (antes de entrega e taxa)
-  netProfit: number; // lucro = price - directUnitCost - delivery - paymentFee (= noBolso)
-  profitAfterDirect: number; // mesmo que netProfit: lucro real sobre o custo direto
-  noBolso: number; // lucro inteiro (mão de obra + sobra)
-  laborCostUnit: number; // mão de obra estimada (realista) por unidade
-  leftoverAfterLabor: number; // sobra depois da mão de obra = profitAfterDirect - laborCostUnit
+  netProfit: number; // lucro = price - directUnitCost - delivery - paymentFee
+  profitAfterDirect: number; // mesmo que netProfit: lucro em R$ sobre o custo direto
   paymentFeeAmount: number;
   markupOnCostPercent: number; // (price - directUnitCost) / directUnitCost * 100
   netMarginOnPricePercent: number; // profitAfterDirect / price * 100
+  belowDirectCost: boolean; // true quando está vendendo abaixo do custo direto
+  minUnitPrice: number; // preço mínimo unitário para empatar o custo direto (com entrega e taxa)
   diffVsSuggested: number; // price - suggestedPrice (no % da receita)
   diffVsSuggested70: number; // alias legado para compatibilidade
 }
@@ -145,9 +144,6 @@ export interface SuggestedTier {
   perDozen: number;
   profitPerUnit: number; // perUnit - directUnitCost
   profitBatch: number; // profitPerUnit * yieldQty
-  laborUnit: number; // mão de obra estimada (realista) por unidade
-  leftoverPerUnit: number; // profitPerUnit - laborUnit
-  leftoverBatch: number; // profitBatch - laborCost
 }
 
 export interface IngredientLineCost {
@@ -180,15 +176,10 @@ export interface RecipeCostBreakdown {
   packagingCost: number;
   operationalRatePerHour: number;
   operationalCost: number;
-  laborRatePerHour: number;
-  laborCost: number; // estimada realista do lote (NÃO entra no custo direto)
-  laborUnitCost: number; // estimada realista por unidade
-  directBatchCost: number; // ingredientes + subreceitas + perda + embalagens + operacional (SEM MO)
-  directUnitCost: number; // directBatchCost / yieldQty (SEM MO)
-  totalWithLaborBatchCost: number; // referência: directBatchCost + laborCost
-  unitWithLaborCost: number; // referência: totalWithLaborBatchCost / yieldQty
-  totalBatchCost: number; // igual a directBatchCost (custo direto, sem mão de obra)
-  unitCost: number; // igual a directUnitCost (custo direto por unidade, sem mão de obra)
+  directBatchCost: number; // ingredientes + subreceitas + perda + embalagens + operacional
+  directUnitCost: number; // directBatchCost / yieldQty
+  totalBatchCost: number; // igual a directBatchCost
+  unitCost: number; // igual a directUnitCost
   unitCostWithDelivery: number; // directUnitCost + deliveryCost
   box6Cost: number;
   dozenCost: number;
@@ -197,8 +188,6 @@ export interface RecipeCostBreakdown {
   suggestedPriceWithFees: number; // ajustado para entrega + taxa
   suggestedProfitUnit: number; // suggestedPrice - directUnitCost
   suggestedProfitBatch: number; // suggestedProfitUnit * yieldQty
-  suggestedLeftoverUnit: number; // suggestedProfitUnit - laborUnitCost
-  suggestedLeftoverBatch: number; // suggestedProfitBatch - laborCost
   ingredientLines: IngredientLineCost[];
   subrecipeLines: SubrecipeLineCost[];
   packagingLines: IngredientLineCost[];

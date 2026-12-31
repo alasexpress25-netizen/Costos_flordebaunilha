@@ -14,11 +14,9 @@ import {
   PIE_SIZE_PRESETS,
   calculateProductionPlan,
   computePieQtyFromDiameter,
-  formatBRLRange,
   formatDurationMinutes,
   getDefaultSaleChannel,
   getEffectiveProductionShortcuts,
-  getLaborLevelLabel,
   isPieOrCakeRecipe,
   parseProductionLogNote,
   parseShortcutsInput,
@@ -27,9 +25,6 @@ import type { ProductionSaleChannel, ScaledProductionItemLine } from '../lib/pro
 import {
   translateChannelLabel,
   translateItemType,
-  translateLaborLevel,
-  translateScenarioDescription,
-  translateScenarioLabel,
   useI18n,
 } from '../lib/i18n';
 import { formatStockQty } from '../lib/stock';
@@ -53,7 +48,6 @@ interface ProductionScreenProps {
     estimatedTotalCost: number;
     estimatedTotalSale?: number;
     estimatedNetProfit?: number;
-    estimatedTotalGainWithLabor?: number;
     hasSalePrice?: boolean;
     lines: StockDeductionLine[];
     notes: string;
@@ -288,10 +282,9 @@ export function ProductionScreen({
       factor: plan.factor,
       activeMinutes: plan.time.activeMinutes,
       restMinutes: plan.time.restMinutes,
-      estimatedTotalCost: plan.costs.totalCost,
+      estimatedTotalCost: plan.costs.directCost,
       estimatedTotalSale: plan.financials.totalSale,
-      estimatedNetProfit: plan.financials.netProfit,
-      estimatedTotalGainWithLabor: plan.financials.totalGainWithLabor,
+      estimatedNetProfit: plan.financials.profit,
       hasSalePrice: plan.financials.hasSalePrice,
       lines: validLines,
       notes: notes.trim(),
@@ -414,8 +407,6 @@ export function ProductionScreen({
       )}
     </section>
   );
-
-  const laborRateLabel = translateLaborLevel(plan.costs.laborLevel, lang) || getLaborLevelLabel(plan.costs.laborLevel);
 
   return (
     <div className="space-y-6">
@@ -849,170 +840,129 @@ export function ProductionScreen({
         <div className="grid grid-cols-2 lg:grid-cols-4">
           <div className="p-4 sm:p-5 border-b border-r lg:border-b-0 border-[#E6E2DB]">
             <div className="text-xs font-medium text-[#6B645C]">
-              {t('Custo direto certo', 'Costo directo cierto')}
+              {t('Custo direto', 'Costo directo')}
             </div>
             <div className="mt-1.5 font-mono text-lg sm:text-xl lg:text-2xl font-semibold text-[#1F1B18] tabular-nums leading-snug">
-              {formatBRL(plan.financials.directCostWithoutLabor)}
+              {formatBRL(plan.financials.directCost)}
             </div>
-            <div className="mt-1 text-xs text-[#8C847B]">
-              {t('Ingredientes, embalagem e op.', 'Ingredientes, embalaje y op.')}
+            <div className="mt-1 text-xs text-[#8C847B] font-mono tabular-nums">
+              {formatBRL(plan.financials.directUnitCost)}/{recipe.yieldUnit}
             </div>
           </div>
 
           <div className="p-4 sm:p-5 border-b lg:border-b-0 lg:border-r border-[#E6E2DB]">
             <div className="text-xs font-medium text-[#6B645C]">
-              {t('MO estimada (faixa)', 'MO estimada (rango)')}
+              {t('Total de venda', 'Total de venta')}
             </div>
-            <div className="mt-1.5 font-mono text-[15px] sm:text-lg lg:text-xl font-semibold text-[#1F1B18] tabular-nums leading-snug">
-              {formatBRLRange(
-                plan.financials.scenarios.laborMin,
-                plan.financials.scenarios.laborMax
-              )}
+            <div className="mt-1.5 font-mono text-lg sm:text-xl lg:text-2xl font-semibold text-[#5C2A35] tabular-nums leading-snug">
+              {plan.financials.hasSalePrice ? formatBRL(plan.financials.totalSale) : '—'}
             </div>
             <div className="mt-1 text-[11px] sm:text-xs text-[#8C847B] font-mono tabular-nums">
-              Realista {formatBRL(plan.financials.scenarios.realista.laborCost)} (−20% a +30%)
+              {plan.financials.hasSalePrice
+                ? `${formatBRL(plan.financials.unitSalePrice)}/${recipe.yieldUnit}`
+                : t('Defina um preço na receita', 'Define un precio en la receta')}
             </div>
           </div>
 
           <div className="p-4 sm:p-5 border-r border-[#E6E2DB]">
             <div className="text-xs font-medium text-[#6B645C]">
-              {t('Sobra após MO (faixa)', 'Resta tras MO (rango)')}
+              {t('Lucro/', 'Ganancia/')}{recipe.yieldUnit}
             </div>
             <div
-              className={`mt-1.5 font-mono text-[15px] sm:text-lg lg:text-xl font-semibold tabular-nums leading-snug ${
+              className={`mt-1.5 font-mono text-lg sm:text-xl lg:text-2xl font-semibold tabular-nums leading-snug ${
                 !plan.financials.hasSalePrice
                   ? 'text-[#8C847B]'
-                  : plan.financials.scenarios.profitMin < 0
+                  : plan.financials.unitProfit < 0
                     ? 'text-[#A83232]'
                     : 'text-[#1E6F4C]'
               }`}
             >
-              {plan.financials.hasSalePrice
-                ? formatBRLRange(
-                    plan.financials.scenarios.profitMin,
-                    plan.financials.scenarios.profitMax
-                  )
-                : '—'}
+              {plan.financials.hasSalePrice ? formatBRL(plan.financials.unitProfit) : '—'}
             </div>
             <div className="mt-1 text-[11px] sm:text-xs text-[#8C847B] font-mono tabular-nums">
-              {plan.financials.hasSalePrice
-                ? `${t('Venda', 'Venta')} ${formatBRL(plan.financials.totalSale)} · ${formatPercent(
-                    plan.financials.scenarios.profitMarginMin
-                  )} a ${formatPercent(plan.financials.scenarios.profitMarginMax)}`
-                : t('Defina um preço na receita', 'Define un precio en la receta')}
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-5 bg-[#EAF4EF]">
-            <div className="text-xs font-medium text-[#17573B]">
-              {t('Lucro = no bolso (MO + sobra)', 'Ganancia = bolsillo (MO + resta)')}
-            </div>
-            <div
-              className={`mt-1.5 font-mono text-lg sm:text-xl lg:text-2xl font-semibold tabular-nums leading-snug ${
-                plan.financials.hasSalePrice && plan.financials.profitAfterDirect < 0
-                  ? 'text-[#A83232]'
-                  : 'text-[#17573B]'
-              }`}
-            >
-              {plan.financials.hasSalePrice
-                ? formatBRL(plan.financials.profitAfterDirect)
-                : formatBRL(plan.financials.laborCost)}
-            </div>
-            <div className="mt-1 text-xs text-[#2D6A4F]">
               {plan.financials.hasSalePrice
                 ? t(
                     `${formatPercent(plan.financials.profitMarkupPercent)} s/ custo direto`,
                     `${formatPercent(plan.financials.profitMarkupPercent)} s/ costo directo`
                   )
-                : t('Apenas sua mão de obra', 'Solo tu mano de obra')}
+                : '—'}
+            </div>
+          </div>
+
+          <div
+            className={`p-4 sm:p-5 ${
+              plan.financials.hasSalePrice && plan.financials.belowDirectCost
+                ? 'bg-[#FBECEC]'
+                : 'bg-[#EAF4EF]'
+            }`}
+          >
+            <div
+              className={`text-xs font-medium ${
+                plan.financials.hasSalePrice && plan.financials.belowDirectCost
+                  ? 'text-[#8C2323]'
+                  : 'text-[#17573B]'
+              }`}
+            >
+              {t('Lucro do lote', 'Ganancia del lote')}
+            </div>
+            <div
+              className={`mt-1.5 font-mono text-lg sm:text-xl lg:text-2xl font-semibold tabular-nums leading-snug ${
+                !plan.financials.hasSalePrice
+                  ? 'text-[#8C847B]'
+                  : plan.financials.profit < 0
+                    ? 'text-[#A83232]'
+                    : 'text-[#17573B]'
+              }`}
+            >
+              {plan.financials.hasSalePrice ? formatBRL(plan.financials.profit) : '—'}
+            </div>
+            <div
+              className={`mt-1 text-xs font-mono tabular-nums ${
+                plan.financials.hasSalePrice && plan.financials.belowDirectCost
+                  ? 'text-[#8C2323]'
+                  : 'text-[#2D6A4F]'
+              }`}
+            >
+              {plan.financials.hasSalePrice
+                ? t(
+                    `${formatPercent(plan.financials.profitMarginOnSalePercent)} da venda`,
+                    `${formatPercent(plan.financials.profitMarginOnSalePercent)} de la venta`
+                  )
+                : t('Sem preço cadastrado', 'Sin precio registrado')}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Pessimistic MO / Direct Cost Coverage Warning */}
-      {plan.financials.hasSalePrice && plan.financials.scenarios.pessimisticUncovered && (
+      {/* Below Direct Cost Warning */}
+      {plan.financials.hasSalePrice && plan.financials.belowDirectCost && (
         <div
           role="alert"
-          className={`flex items-start gap-2.5 px-4 py-3 text-sm rounded-md border ${
-            plan.financials.scenarios.directCostUncovered ||
-            plan.financials.scenarios.realisticUncovered
-              ? 'bg-[#FBECEC] border-[#E5BABA] text-[#8C2323]'
-              : 'bg-[#FBF4E7] border-[#E6D0A7] text-[#7A5318]'
-          }`}
+          className="flex items-start gap-2.5 px-4 py-3 text-sm rounded-md border bg-[#FBECEC] border-[#E5BABA] text-[#8C2323]"
         >
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
           <div className="space-y-0.5 leading-relaxed">
-            {plan.financials.scenarios.directCostUncovered ? (
-              <p>
-                <strong>
-                  {t(
-                    'Atenção: o preço não cobre nem o custo direto certo',
-                    'Atención: el precio no cubre ni siquiera el costo directo cierto'
-                  )}
-                </strong>{' '}
+            <p>
+              <strong>
                 {t(
-                  '(ingredientes, embalagem, operacional e taxas). Faltam',
-                  '(ingredientes, embalaje, operativo y comisiones). Faltan'
-                )}{' '}
-                <strong className="font-mono tabular-nums">
-                  {formatBRL(Math.abs(plan.financials.totalGainWithLabor))}
-                </strong>{' '}
-                {t('neste lote.', 'en este lote.')}
-              </p>
-            ) : plan.financials.scenarios.realisticUncovered ? (
-              <p>
-                <strong>
-                  {t(
-                    'Atenção: o preço não cobre sua mão de obra nem no cenário realista nem no pessimista.',
-                    'Atención: el precio no cubre tu mano de obra ni en el escenario realista ni en el pesimista.'
-                  )}
-                </strong>{' '}
-                {t('Faltam', 'Faltan')}{' '}
-                <strong className="font-mono tabular-nums">
-                  {formatBRL(Math.abs(plan.financials.scenarios.realista.netProfit))}
-                </strong>{' '}
-                {t('no realista e', 'en el realista y')}{' '}
-                <strong className="font-mono tabular-nums">
-                  {formatBRL(plan.financials.scenarios.pessimisticShortfall)}
-                </strong>{' '}
-                {t('no pessimista (sobra', 'en el pesimista (quedan')}{' '}
-                <strong className="font-mono tabular-nums">
-                  {formatBRL(plan.financials.totalGainWithLabor)}
-                </strong>{' '}
-                {t('no bolso após os custos diretos).', 'en el bolsillo tras los costos directos).')}
-              </p>
-            ) : (
-              <p>
-                <strong>
-                  {t(
-                    'Aviso: no cenário pessimista (+30% de tempo), o preço não cobre toda a sua mão de obra.',
-                    'Aviso: en el escenario pesimista (+30% de tiempo), el precio no cubre toda tu mano de obra.'
-                  )}
-                </strong>{' '}
-                {t(
-                  'No realista ainda sobra lucro, mas no pessimista faltam',
-                  'En el realista todavía hay ganancia, pero en el pesimista faltan'
-                )}{' '}
-                <strong className="font-mono tabular-nums">
-                  {formatBRL(plan.financials.scenarios.pessimisticShortfall)}
-                </strong>{' '}
-                {t('para pagar sua hora', 'para pagar tu hora')} ({formatBRL(plan.costs.laborRatePerHour)}/h).{' '}
-                {t('Ainda assim ficam', 'Aun así quedan')}{' '}
-                <strong className="font-mono tabular-nums">
-                  {formatBRL(plan.financials.totalGainWithLabor)}
-                </strong>{' '}
-                {t('no bolso após os custos diretos.', 'en el bolsillo tras los costos directos.')}
-              </p>
-            )}
-            {plan.financials.scenarios.minUnitPriceForPessimistic > 0 && (
+                  'Atenção: este preço está abaixo do custo direto para comprar tudo de novo.',
+                  'Atención: este precio está por debajo del costo directo para volver a comprar todo.'
+                )}
+              </strong>{' '}
+              {t('Faltam', 'Faltan')}{' '}
+              <strong className="font-mono tabular-nums">
+                {formatBRL(plan.financials.directCostShortfall)}
+              </strong>{' '}
+              {t('neste lote.', 'en este lote.')}
+            </p>
+            {plan.financials.minUnitPriceForDirectCost > 0 && (
               <p className="text-xs opacity-90">
                 {t(
-                  'Preço mínimo para empatar no cenário pessimista (já com entrega e taxas):',
-                  'Precio mínimo para empatar en el escenario pesimista (con envío y comisiones):'
+                  'Mínimo para cobrir o custo direto (já com entrega e taxas):',
+                  'Mínimo para cubrir el costo directo (con envío y comisiones):'
                 )}{' '}
                 <strong className="font-mono tabular-nums">
-                  {formatBRL(plan.financials.scenarios.minUnitPriceForPessimistic)}/{recipe.yieldUnit}
+                  {formatBRL(plan.financials.minUnitPriceForDirectCost)}/{recipe.yieldUnit}
                 </strong>
                 .
               </p>
@@ -1101,154 +1051,20 @@ export function ProductionScreen({
         </div>
       )}
 
-      {/* 3 Labor Scenarios Comparison */}
-      <section className="bg-white border border-[#E6E2DB] rounded-lg overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#E6E2DB] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-              {t('Sua mão de obra saindo do lucro (3 cenários)', 'Tu mano de obra saliendo de la ganancia (3 escenarios)')}
-            </h2>
-            <p className="text-xs text-[#6B645C] mt-0.5">
-              {t('O custo direto', 'El costo directo')} ({formatBRL(plan.financials.directCostWithoutLabor)}){' '}
-              {t('e o lucro =', 'y la ganancia =')}{' '}
-              <strong className="text-[#17573B]">{t('no bolso', 'en el bolsillo')}</strong>{' '}
-              ({plan.financials.hasSalePrice ? formatBRL(plan.financials.profitAfterDirect) : '—'}){' '}
-              {t(
-                'são iguais nos 3 cenários — só muda quanto da MO é descontado do lucro e o que sobra.',
-                'son iguales en los 3 escenarios — solo cambia cuánto de la MO se descuenta de la ganancia y lo que resta.'
-              )}
-            </p>
-          </div>
-          <span className="text-xs text-[#6B645C] whitespace-nowrap font-mono tabular-nums">
-            {formatBRL(plan.costs.laborRatePerHour)}/h · {laborRateLabel}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E6E2DB]">
-          {plan.financials.scenarios.list.map((sc) => {
-            const isWarning =
-              plan.financials.hasSalePrice && !sc.coversLabor;
-            const isSevere =
-              isWarning &&
-              (sc.key === 'realista' ||
-                sc.key === 'otimista' ||
-                plan.financials.scenarios.realisticUncovered ||
-                plan.financials.scenarios.directCostUncovered);
-            const cardBg = isWarning
-              ? isSevere
-                ? 'bg-[#FDF4F4]'
-                : 'bg-[#FBF4E7]/70'
-              : sc.key === 'realista'
-                ? 'bg-[#FAF9F7]/70'
-                : 'bg-white';
-
-            return (
-              <div key={sc.key} className={`p-4 sm:p-5 space-y-3 ${cardBg}`}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-[#1F1B18]">
-                        {translateScenarioLabel(sc.key, sc.label, lang)}
-                      </span>
-                      <span className="font-mono text-xs text-[#6B645C] tabular-nums">
-                        {sc.deltaLabel}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#8C847B] mt-0.5">
-                      {translateScenarioDescription(sc.key, sc.description, lang)}
-                    </p>
-                  </div>
-                  <span className="font-mono text-xs text-[#6B645C] tabular-nums whitespace-nowrap">
-                    {formatDurationMinutes(sc.laborMinutes)}
-                  </span>
-                </div>
-
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[#17573B] font-medium">
-                      {t('Lucro (no bolso)', 'Ganancia (bolsillo)')}
-                    </span>
-                    <span className="font-mono font-semibold text-[#17573B] tabular-nums">
-                      {plan.financials.hasSalePrice ? formatBRL(sc.noBolso) : '—'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[#6B645C]">
-                      {t('Sua MO (estimada)', 'Tu MO (estimada)')}
-                    </span>
-                    <span className="font-mono font-medium text-[#1F1B18] tabular-nums">
-                      −{formatBRL(sc.laborCost)}
-                    </span>
-                  </div>
-                  <div className="pt-1.5 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2">
-                    <span className="text-[#1F1B18] font-medium">
-                      {t('Sobra depois da MO', 'Resta tras la MO')}
-                    </span>
-                    <span
-                      className={`font-mono text-sm font-semibold tabular-nums ${
-                        !plan.financials.hasSalePrice
-                          ? 'text-[#8C847B]'
-                          : sc.leftover >= 0
-                            ? 'text-[#1E6F4C]'
-                            : 'text-[#A83232]'
-                      }`}
-                    >
-                      {plan.financials.hasSalePrice ? formatBRL(sc.leftover) : '—'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span
-                      className={
-                        !plan.financials.hasSalePrice
-                          ? 'text-[#8C847B]'
-                          : sc.coversLabor
-                            ? 'text-[#1E6F4C]'
-                            : isSevere
-                              ? 'text-[#A83232] font-medium'
-                              : 'text-[#7A5318] font-medium'
-                      }
-                    >
-                      {!plan.financials.hasSalePrice
-                        ? t('Sem preço de venda', 'Sin precio de venta')
-                        : sc.coversLabor
-                          ? t('Cobre 100% da MO', 'Cubre el 100% de la MO')
-                          : t(
-                              `Falta ${formatBRL(Math.abs(sc.leftover))} p/ cobrir MO`,
-                              `Faltan ${formatBRL(Math.abs(sc.leftover))} p/ cubrir MO`
-                            )}
-                    </span>
-                    {plan.financials.hasSalePrice && (
-                      <span className="font-mono text-[#8C847B] tabular-nums">
-                        {formatPercent(sc.netMarginPercent)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-[#E6E2DB] flex items-baseline justify-between gap-2 text-[11px] text-[#6B645C]">
-                  <span>{t('Ref. direto + MO', 'Ref. directo + MO')}</span>
-                  <span className="font-mono tabular-nums">{formatBRL(sc.totalCost)}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Batch Comparison List: Certain direct cost, MO range, Sale, Profit range, and Take-Home */}
+      {/* Batch Comparison List: Direct Cost, Sale, and Profit */}
       <section className="bg-white border border-[#E6E2DB] rounded-lg overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[#E6E2DB] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
           <div>
             <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
               {t(
-                'Comparativo por lote (direto, venda, lucro e sobra)',
-                'Comparativo por lote (directo, venta, ganancia y resta)'
+                'Comparativo por lote (custo direto, venda e lucro)',
+                'Comparativo por lote (costo directo, venta y ganancia)'
               )}
             </h2>
             <p className="text-xs text-[#6B645C] mt-0.5">
               {t(
-                'Lucro (no bolso) = venda − custo direto (constante). A faixa de sobra vai do cenário pessimista (+30% MO) ao otimista (−20% MO).',
-                'Ganancia (bolsillo) = venta − costo directo (constante). El rango de resta va del escenario pesimista (+30% MO) al optimista (−20% MO).'
+                'Custo direto = ingredientes + embalagens + operacional. Lucro = venda − custo direto.',
+                'Costo directo = ingredientes + embalajes + operativo. Ganancia = venta − costo directo.'
               )}
             </p>
           </div>
@@ -1260,14 +1076,12 @@ export function ProductionScreen({
           </span>
         </div>
 
-        {/* Mobile stacked cards so costs, sale, profit range, and no bolso are readable without horizontal scroll */}
+        {/* Mobile stacked cards */}
         <ul className="sm:hidden divide-y divide-[#E6E2DB]">
           {batchComparisonRows.map((row) => {
             const isSelected = Math.abs(desiredQty - row.desiredQty) < 0.001;
             const isBase = Math.abs(baseYieldQty - row.desiredQty) < 0.001;
-            const rsc = row.financials.scenarios;
-            const hasPessWarning = row.financials.hasSalePrice && rsc.pessimisticUncovered;
-            const isSevere = rsc.directCostUncovered || rsc.realisticUncovered;
+            const belowCost = row.financials.hasSalePrice && row.financials.belowDirectCost;
             return (
               <li key={row.desiredQty}>
                 <button
@@ -1291,29 +1105,26 @@ export function ProductionScreen({
                           </span>
                         )}
                       </span>
-                      {hasPessWarning && (
+                      {belowCost && (
                         <AlertTriangle
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            isSevere ? 'text-[#A83232]' : 'text-[#9A6B25]'
-                          }`}
+                          className="w-3.5 h-3.5 shrink-0 text-[#A83232]"
                           aria-label={t(
-                            'Não cobre MO no cenário pessimista',
-                            'No cubre MO en el escenario pesimista'
+                            'Abaixo do custo direto para comprar de novo',
+                            'Bajo el costo directo para volver a comprar'
                           )}
                         />
                       )}
                     </span>
                     <span className="font-mono text-[11px] text-[#6B645C] tabular-nums">
-                      {formatDurationMinutes(row.time.activeMinutes)} · MO est.{' '}
-                      {formatBRLRange(rsc.laborMin, rsc.laborMax)}
+                      {formatDurationMinutes(row.time.activeMinutes)} {t('ativo', 'activo')}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
                     <div>
-                      <div className="text-[#6B645C]">{t('Direto certo', 'Directo cierto')}</div>
+                      <div className="text-[#6B645C]">{t('Custo direto', 'Costo directo')}</div>
                       <div className="font-mono font-semibold text-[#1F1B18] tabular-nums">
-                        {formatBRL(row.financials.directCostWithoutLabor)}
+                        {formatBRL(row.financials.directCost)}
                       </div>
                     </div>
                     <div className="text-right">
@@ -1323,35 +1134,35 @@ export function ProductionScreen({
                       </div>
                     </div>
                     <div className="col-span-2 flex justify-between gap-2 pt-1.5 border-t border-dashed border-[#E6E2DB]">
-                      <span className="text-[#6B645C]">{t('Sobra após MO (faixa)', 'Resta tras MO (rango)')}</span>
+                      <span className="text-[#6B645C]">
+                        {t('Lucro/', 'Ganancia/')}{recipe.yieldUnit}
+                      </span>
                       <span
-                        className={`font-mono font-semibold tabular-nums text-right ${
+                        className={`font-mono font-semibold tabular-nums ${
                           !row.financials.hasSalePrice
                             ? 'text-[#8C847B]'
-                            : rsc.profitMin < 0
+                            : row.financials.unitProfit < 0
                               ? 'text-[#A83232]'
                               : 'text-[#1E6F4C]'
                         }`}
                       >
-                        {row.financials.hasSalePrice
-                          ? formatBRLRange(rsc.profitMin, rsc.profitMax)
-                          : '—'}
+                        {row.financials.hasSalePrice ? formatBRL(row.financials.unitProfit) : '—'}
                       </span>
                     </div>
                     <div className="col-span-2 flex justify-between gap-2 pt-1 border-t border-dashed border-[#E6E2DB]">
                       <span className="text-[#17573B] font-medium">
-                        {t('Lucro = no bolso (MO + sobra)', 'Ganancia = bolsillo (MO + resta)')}
+                        {t('Lucro do lote', 'Ganancia del lote')}
                       </span>
                       <span
                         className={`font-mono font-semibold tabular-nums ${
-                          row.financials.hasSalePrice && row.financials.profitAfterDirect < 0
-                            ? 'text-[#A83232]'
-                            : 'text-[#17573B]'
+                          !row.financials.hasSalePrice
+                            ? 'text-[#8C847B]'
+                            : row.financials.profit < 0
+                              ? 'text-[#A83232]'
+                              : 'text-[#17573B]'
                         }`}
                       >
-                        {row.financials.hasSalePrice
-                          ? formatBRL(row.financials.profitAfterDirect)
-                          : formatBRL(row.financials.laborCost)}
+                        {row.financials.hasSalePrice ? formatBRL(row.financials.profit) : '—'}
                       </span>
                     </div>
                   </div>
@@ -1367,19 +1178,16 @@ export function ProductionScreen({
               <tr className="bg-[#FAF9F7] border-b border-[#E6E2DB] text-xs font-medium text-[#6B645C]">
                 <th className="py-2.5 px-4">{t('Lote', 'Lote')}</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">
-                  {t('Direto certo', 'Directo cierto')}
-                </th>
-                <th className="py-2.5 px-3 text-right whitespace-nowrap">
-                  {t('MO est. (faixa)', 'MO est. (rango)')}
+                  {t('Custo direto', 'Costo directo')}
                 </th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">
                   {t('Total venda', 'Total venta')}
                 </th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">
-                  {t('Sobra após MO', 'Resta tras MO')}
+                  {t('Lucro/', 'Ganancia/')}{recipe.yieldUnit}
                 </th>
                 <th className="py-2.5 px-4 text-right whitespace-nowrap">
-                  {t('Lucro (no bolso)', 'Ganancia (bolsillo)')}
+                  {t('Lucro do lote', 'Ganancia del lote')}
                 </th>
               </tr>
             </thead>
@@ -1387,9 +1195,7 @@ export function ProductionScreen({
               {batchComparisonRows.map((row) => {
                 const isSelected = Math.abs(desiredQty - row.desiredQty) < 0.001;
                 const isBase = Math.abs(baseYieldQty - row.desiredQty) < 0.001;
-                const rsc = row.financials.scenarios;
-                const hasPessWarning = row.financials.hasSalePrice && rsc.pessimisticUncovered;
-                const isSevere = rsc.directCostUncovered || rsc.realisticUncovered;
+                const belowCost = row.financials.hasSalePrice && row.financials.belowDirectCost;
                 return (
                   <tr
                     key={row.desiredQty}
@@ -1410,14 +1216,12 @@ export function ProductionScreen({
                         {isBase && (
                           <span className="text-[11px] text-[#8C847B]">base</span>
                         )}
-                        {hasPessWarning && (
+                        {belowCost && (
                           <AlertTriangle
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              isSevere ? 'text-[#A83232]' : 'text-[#9A6B25]'
-                            }`}
+                            className="w-3.5 h-3.5 shrink-0 text-[#A83232]"
                             aria-label={t(
-                              'Não cobre MO no cenário pessimista',
-                              'No cubre MO en el escenario pesimista'
+                              'Abaixo do custo direto para comprar de novo',
+                              'Bajo el costo directo para volver a comprar'
                             )}
                           />
                         )}
@@ -1427,13 +1231,7 @@ export function ProductionScreen({
                       </div>
                     </td>
                     <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-[#1F1B18] whitespace-nowrap">
-                      {formatBRL(row.financials.directCostWithoutLabor)}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums text-xs text-[#6B645C] whitespace-nowrap">
-                      <div>{formatBRLRange(rsc.laborMin, rsc.laborMax)}</div>
-                      <div className="text-[11px] text-[#8C847B]">
-                        base {formatBRL(rsc.realista.laborCost)}
-                      </div>
+                      {formatBRL(row.financials.directCost)}
                     </td>
                     <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-[#5C2A35] whitespace-nowrap">
                       {row.financials.hasSalePrice ? formatBRL(row.financials.totalSale) : '—'}
@@ -1443,13 +1241,13 @@ export function ProductionScreen({
                         <div>
                           <div
                             className={`font-semibold ${
-                              rsc.profitMin < 0 ? 'text-[#A83232]' : 'text-[#1E6F4C]'
+                              row.financials.unitProfit < 0 ? 'text-[#A83232]' : 'text-[#1E6F4C]'
                             }`}
                           >
-                            {formatBRLRange(rsc.profitMin, rsc.profitMax)}
+                            {formatBRL(row.financials.unitProfit)}
                           </div>
                           <div className="text-[11px] text-[#8C847B]">
-                            {formatPercent(rsc.profitMarginMin)} a {formatPercent(rsc.profitMarginMax)}
+                            {formatPercent(row.financials.profitMarkupPercent)}
                           </div>
                         </div>
                       ) : (
@@ -1458,14 +1256,14 @@ export function ProductionScreen({
                     </td>
                     <td
                       className={`py-3 px-4 text-right font-mono tabular-nums font-semibold whitespace-nowrap bg-[#F7FAF8]/70 ${
-                        row.financials.hasSalePrice && row.financials.totalGainWithLabor < 0
-                          ? 'text-[#A83232]'
-                          : 'text-[#17573B]'
+                        !row.financials.hasSalePrice
+                          ? 'text-[#8C847B]'
+                          : row.financials.profit < 0
+                            ? 'text-[#A83232]'
+                            : 'text-[#17573B]'
                       }`}
                     >
-                      {row.financials.hasSalePrice
-                        ? formatBRL(row.financials.totalGainWithLabor)
-                        : formatBRL(row.financials.laborCost)}
+                      {row.financials.hasSalePrice ? formatBRL(row.financials.profit) : '—'}
                     </td>
                   </tr>
                 );
@@ -1620,10 +1418,10 @@ export function ProductionScreen({
               {t('Resumo desta produção', 'Resumen de esta producción')}
             </h2>
 
-            {/* 1. Custo direto certo */}
+            {/* 1. Custo direto */}
             <div className="space-y-1.5 text-sm">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B645C]">
-                {t('1. Custo direto certo', '1. Costo directo cierto')}
+                {t('1. Custo direto', '1. Costo directo')}
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-[#6B645C]">
@@ -1655,37 +1453,6 @@ export function ProductionScreen({
                   {formatBRL(plan.costs.operationalCost)}
                 </span>
               </div>
-
-              <div className="pt-2 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2">
-                <span className="font-semibold text-[#1F1B18] text-xs">
-                  {t('Subtotal direto certo', 'Subtotal directo cierto')}
-                </span>
-                <span className="font-mono text-base font-semibold text-[#1F1B18] tabular-nums">
-                  {formatBRL(plan.financials.directCostWithoutLabor)}
-                </span>
-              </div>
-            </div>
-
-            {/* 2. Mão de obra estimada */}
-            <div className="pt-3 border-t border-[#E6E2DB] space-y-1.5 text-sm">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B645C]">
-                {t('2. Mão de obra estimada (sai do lucro)', '2. Mano de obra estimada (sale de la ganancia)')} ({laborRateLabel})
-              </div>
-              {plan.financials.scenarios.list.map((sc) => (
-                <div key={sc.key} className="flex justify-between gap-2 text-xs">
-                  <span className="text-[#6B645C]">
-                    {translateScenarioLabel(sc.key, sc.label, lang)} ({sc.deltaLabel} ·{' '}
-                    {formatDurationMinutes(sc.laborMinutes)})
-                  </span>
-                  <span
-                    className={`font-mono tabular-nums ${
-                      sc.key === 'realista' ? 'font-semibold text-[#1F1B18]' : 'text-[#6B645C]'
-                    }`}
-                  >
-                    {formatBRL(sc.laborCost)}
-                  </span>
-                </div>
-              ))}
               {plan.time.restMinutes > 0 && (
                 <div className="flex justify-between gap-2 text-xs text-[#8C847B] pt-0.5">
                   <span>{t('Descanso', 'Descanso')} ({formatDurationMinutes(plan.time.restMinutes)})</span>
@@ -1693,13 +1460,12 @@ export function ProductionScreen({
                 </div>
               )}
 
-              <div className="pt-2 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2 text-xs">
-                <span className="text-[#6B645C]">{t('Ref. direto + MO (faixa)', 'Ref. directo + MO (rango)')}</span>
-                <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
-                  {formatBRLRange(
-                    plan.financials.scenarios.totalCostMin,
-                    plan.financials.scenarios.totalCostMax
-                  )}
+              <div className="pt-2 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2">
+                <span className="font-semibold text-[#1F1B18] text-xs">
+                  {t('Custo direto total', 'Costo directo total')}
+                </span>
+                <span className="font-mono text-base font-semibold text-[#1F1B18] tabular-nums">
+                  {formatBRL(plan.financials.directCost)}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2 text-xs">
@@ -1710,10 +1476,10 @@ export function ProductionScreen({
               </div>
             </div>
 
-            {/* 3. Venda e resultado */}
+            {/* 2. Venda e lucro */}
             <div className="pt-3 border-t border-[#E6E2DB] space-y-2 text-sm">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B645C]">
-                {t('3. Venda e resultado', '3. Venta y resultado')}
+                {t('2. Venda e lucro', '2. Venta y ganancia')}
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <span className="font-medium text-[#5C2A35]">
@@ -1748,63 +1514,56 @@ export function ProductionScreen({
                 <>
                   <div className="pt-2 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2">
                     <span className="text-[#1F1B18] font-medium text-xs">
-                      {t('Sobra após MO (faixa)', 'Resta tras MO (rango)')}
+                      {t('Lucro por', 'Ganancia por')} {recipe.yieldUnit}
                     </span>
                     <span
-                      className={`font-mono font-semibold tabular-nums text-right ${
-                        plan.financials.scenarios.profitMin < 0
-                          ? 'text-[#A83232]'
-                          : 'text-[#1E6F4C]'
+                      className={`font-mono font-semibold tabular-nums ${
+                        plan.financials.unitProfit < 0 ? 'text-[#A83232]' : 'text-[#1E6F4C]'
                       }`}
                     >
-                      {formatBRLRange(
-                        plan.financials.scenarios.profitMin,
-                        plan.financials.scenarios.profitMax
-                      )}
+                      {formatBRL(plan.financials.unitProfit)}
                     </span>
                   </div>
-                  <div className="px-3 py-2.5 bg-[#EAF4EF] border border-[#BCDCC9] rounded-md flex items-baseline justify-between gap-2">
+                  <div
+                    className={`px-3 py-2.5 border rounded-md flex items-baseline justify-between gap-2 ${
+                      plan.financials.belowDirectCost
+                        ? 'bg-[#FBECEC] border-[#E5BABA]'
+                        : 'bg-[#EAF4EF] border-[#BCDCC9]'
+                    }`}
+                  >
                     <div>
-                      <div className="font-semibold text-[#17573B] text-sm">
-                        {t('Lucro = no bolso', 'Ganancia = bolsillo')}
+                      <div
+                        className={`font-semibold text-sm ${
+                          plan.financials.belowDirectCost ? 'text-[#8C2323]' : 'text-[#17573B]'
+                        }`}
+                      >
+                        {t('Lucro do lote', 'Ganancia del lote')}
                       </div>
-                      <div className="text-[11px] text-[#2D6A4F]">
-                        {t('MO + sobra', 'MO + resta')}
+                      <div
+                        className={`text-[11px] font-mono tabular-nums ${
+                          plan.financials.belowDirectCost ? 'text-[#8C2323]' : 'text-[#2D6A4F]'
+                        }`}
+                      >
+                        {formatPercent(plan.financials.profitMarkupPercent)} {t('s/ direto', 's/ directo')}
                       </div>
                     </div>
                     <span
                       className={`font-mono text-lg font-semibold tabular-nums ${
-                        plan.financials.profitAfterDirect >= 0
-                          ? 'text-[#17573B]'
-                          : 'text-[#A83232]'
+                        plan.financials.profit >= 0 ? 'text-[#17573B]' : 'text-[#A83232]'
                       }`}
                     >
-                      {formatBRL(plan.financials.profitAfterDirect)}
+                      {formatBRL(plan.financials.profit)}
                     </span>
                   </div>
-                  {plan.financials.scenarios.pessimisticUncovered && (
-                    <p
-                      className={`text-xs rounded-md px-3 py-2 leading-relaxed border ${
-                        plan.financials.scenarios.directCostUncovered ||
-                        plan.financials.scenarios.realisticUncovered
-                          ? 'text-[#8C2323] bg-[#FBECEC] border-[#E5BABA]'
-                          : 'text-[#7A5318] bg-[#FBF4E7] border-[#E6D0A7]'
-                      }`}
-                    >
-                      {plan.financials.scenarios.directCostUncovered
-                        ? t('Não cobre o custo direto certo.', 'No cubre el costo directo cierto.')
-                        : plan.financials.scenarios.realisticUncovered
-                          ? t(
-                              'Não cobre sua MO nos cenários realista e pessimista.',
-                              'No cubre tu MO en los escenarios realista y pesimista.'
-                            )
-                          : t(
-                              `Não cobre a MO no cenário pessimista (faltam ${formatBRL(plan.financials.scenarios.pessimisticShortfall)}).`,
-                              `No cubre la MO en el escenario pesimista (faltan ${formatBRL(plan.financials.scenarios.pessimisticShortfall)}).`
-                            )}{' '}
-                      {t('Mínimo para empatar no pessimista:', 'Mínimo para empatar en el pesimista:')}{' '}
+                  {plan.financials.belowDirectCost && (
+                    <p className="text-xs rounded-md px-3 py-2 leading-relaxed border text-[#8C2323] bg-[#FBECEC] border-[#E5BABA]">
+                      {t(
+                        'Abaixo do custo direto para comprar de novo.',
+                        'Bajo el costo directo para volver a comprar.'
+                      )}{' '}
+                      {t('Mínimo:', 'Mínimo:')}{' '}
                       <strong className="font-mono tabular-nums">
-                        {formatBRL(plan.financials.scenarios.minUnitPriceForPessimistic)}/
+                        {formatBRL(plan.financials.minUnitPriceForDirectCost)}/
                         {recipe.yieldUnit}
                       </strong>
                       .
@@ -1815,7 +1574,7 @@ export function ProductionScreen({
                 <p className="text-xs text-[#8C847B] leading-relaxed">
                   {t('Defina um preço na receita ou selecione ', 'Define un precio en la receta o selecciona ')}
                   <strong>Sug. {formatQty(plan.baseBreakdown.chosenProfitPercent)}%</strong>{' '}
-                  {t('acima para ver lucro e sobra.', 'arriba para ver ganancia y resta.')}
+                  {t('acima para ver o lucro.', 'arriba para ver la ganancia.')}
                 </p>
               )}
 
@@ -1895,51 +1654,38 @@ export function ProductionScreen({
                   const hasGrid =
                     parsed.cost !== null ||
                     parsed.sale !== null ||
-                    parsed.netProfit !== null ||
-                    parsed.totalGain !== null;
+                    parsed.profit !== null;
                   return (
                     <li key={run.key} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
                       <div className="font-medium text-[#1F1B18] leading-snug">
                         {parsed.header || run.notes}
                       </div>
                       {hasGrid && (
-                        <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-x-4 gap-y-1.5 bg-[#FAF9F7] border border-[#E6E2DB] rounded-md px-3 py-2 font-mono tabular-nums text-[11px]">
-                          <div className="flex justify-between gap-1">
+                        <div className="grid grid-cols-1 min-[340px]:grid-cols-3 gap-x-3 gap-y-1.5 bg-[#FAF9F7] border border-[#E6E2DB] rounded-md px-3 py-2 font-mono tabular-nums text-[11px]">
+                          <div className="flex justify-between gap-1 min-[340px]:flex-col min-[340px]:gap-0">
                             <span className="font-sans text-[#6B645C]">{t('Custo:', 'Costo:')}</span>
                             <span className="text-[#1F1B18] font-medium">
                               {parsed.cost !== null ? formatBRL(parsed.cost) : '—'}
                             </span>
                           </div>
-                          <div className="flex justify-between gap-1">
+                          <div className="flex justify-between gap-1 min-[340px]:flex-col min-[340px]:gap-0">
                             <span className="font-sans text-[#6B645C]">{t('Venda:', 'Venta:')}</span>
                             <span className="text-[#5C2A35] font-medium">
                               {parsed.sale !== null ? formatBRL(parsed.sale) : '—'}
                             </span>
                           </div>
-                          <div className="flex justify-between gap-1">
-                            <span className="font-sans text-[#6B645C]">{t('Sobra:', 'Resta:')}</span>
+                          <div className="flex justify-between gap-1 min-[340px]:flex-col min-[340px]:gap-0">
+                            <span className="font-sans text-[#6B645C]">{t('Lucro:', 'Ganancia:')}</span>
                             <span
                               className={`font-semibold ${
-                                parsed.netProfit === null
+                                parsed.profit === null
                                   ? 'text-[#8C847B]'
-                                  : parsed.netProfit >= 0
+                                  : parsed.profit >= 0
                                     ? 'text-[#1E6F4C]'
                                     : 'text-[#A83232]'
                               }`}
                             >
-                              {parsed.netProfit !== null ? formatBRL(parsed.netProfit) : '—'}
-                            </span>
-                          </div>
-                          <div className="flex justify-between gap-1">
-                            <span className="font-sans text-[#6B645C]">{t('No bolso:', 'En el bolsillo:')}</span>
-                            <span
-                              className={`font-semibold ${
-                                parsed.totalGain !== null && parsed.totalGain < 0
-                                  ? 'text-[#A83232]'
-                                  : 'text-[#1E6F4C]'
-                              }`}
-                            >
-                              {parsed.totalGain !== null ? formatBRL(parsed.totalGain) : '—'}
+                              {parsed.profit !== null ? formatBRL(parsed.profit) : '—'}
                             </span>
                           </div>
                         </div>

@@ -1017,7 +1017,6 @@ export default function App() {
     estimatedTotalCost: number;
     estimatedTotalSale?: number;
     estimatedNetProfit?: number;
-    estimatedTotalGainWithLabor?: number;
     hasSalePrice?: boolean;
     lines: StockDeductionLine[];
     notes: string;
@@ -1033,8 +1032,7 @@ export default function App() {
       restMinutes: params.restMinutes,
       totalCost: params.estimatedTotalCost,
       totalSale: params.estimatedTotalSale,
-      netProfit: params.estimatedNetProfit,
-      totalGainWithLabor: params.estimatedTotalGainWithLabor,
+      profit: params.estimatedNetProfit,
       hasSalePrice: params.hasSalePrice,
       userNotes: params.notes,
     });

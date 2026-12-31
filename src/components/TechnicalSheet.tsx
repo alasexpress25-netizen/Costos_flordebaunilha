@@ -154,7 +154,7 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
                     <span aria-hidden="true">·</span>
                     <span>
                       {t('Descanso', 'Descanso')}: {formatDurationMinutes(recipe.restMinutes ?? 0)}{' '}
-                      {t('(sem mão de obra)', '(sin mano de obra)')}
+                      {t('(não entra no custo operacional)', '(no entra en el costo operativo)')}
                     </span>
                   </>
                 )}
@@ -290,7 +290,7 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
                 <span className="font-mono tabular-nums">{formatBRL(b.operationalCost)}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-[#E6E2DB] font-semibold text-[#1F1B18]">
-                <span>{t('Custo direto do lote (sem MO)', 'Costo directo del lote (sin MO)')}</span>
+                <span>{t('Custo direto do lote', 'Costo directo del lote')}</span>
                 <span className="font-mono tabular-nums">{formatBRL(b.directBatchCost)}</span>
               </div>
               <div className="flex justify-between font-semibold text-[#5C2A35]">
@@ -298,15 +298,6 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
                   {t('Custo direto por', 'Costo directo por')} {recipe.yieldUnit}
                 </span>
                 <span className="font-mono tabular-nums">{formatBRL(b.directUnitCost)}</span>
-              </div>
-              <div className="pt-2 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-4 text-xs text-[#6B645C]">
-                <span>
-                  {t('Sua mão de obra (estimada · sai do lucro)', 'Tu mano de obra (estimada · sale de la ganancia)')} (
-                  {formatBRL(b.laborRatePerHour)}/h)
-                </span>
-                <span className="font-mono tabular-nums text-right whitespace-nowrap shrink-0">
-                  {formatBRL(b.laborCost)} ({formatBRL(b.laborUnitCost)}/{recipe.yieldUnit})
-                </span>
               </div>
               {(recipe.deliveryCostPerUnit > 0 || recipe.paymentFeePercent > 0) && (
                 <div className="pt-1 text-xs text-[#6B645C]">
@@ -337,7 +328,7 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
                   <th className="py-1.5 text-left">{t('% s/ direto', '% s/ directo')}</th>
                   <th className="py-1.5 text-right">{t('Preço/un', 'Precio/un')}</th>
                   <th className="py-1.5 text-right">{t('Lucro/un', 'Ganancia/un')}</th>
-                  <th className="py-1.5 text-right">{t('Sobra/un', 'Resta/un')}</th>
+                  <th className="py-1.5 text-right">{t('Lucro lote', 'Ganancia lote')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E6E2DB] font-mono tabular-nums">
@@ -360,12 +351,8 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
                     <td className="py-2 text-right text-[#17573B]">
                       {formatBRL(tier.profitPerUnit)}
                     </td>
-                    <td
-                      className={`py-2 px-1 text-right ${
-                        tier.leftoverPerUnit >= 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
-                      }`}
-                    >
-                      {formatBRL(tier.leftoverPerUnit)}
+                    <td className="py-2 px-1 text-right text-[#1E6F4C]">
+                      {formatBRL(tier.profitBatch)}
                     </td>
                   </tr>
                 ))}
@@ -375,45 +362,57 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
             {(b.retail || b.wholesale) && (
               <div className="pt-3 border-t border-[#E6E2DB] space-y-2 text-xs">
                 {b.retail && (
-                  <div className="flex flex-wrap justify-between gap-2">
-                    <span className="font-medium text-[#1F1B18]">
-                      {t('Varejo atual', 'Minorista actual')} ({formatBRL(b.retail.price)})
-                    </span>
-                    <span className="font-mono tabular-nums text-[#6B645C]">
-                      {t('Lucro', 'Ganancia')}{' '}
-                      <strong className="text-[#17573B]">
-                        {formatBRL(b.retail.profitAfterDirect)}
-                      </strong>{' '}
-                      · {t('Sobra', 'Resta')}{' '}
-                      <strong
-                        className={
-                          b.retail.leftoverAfterLabor >= 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
-                        }
-                      >
-                        {formatBRL(b.retail.leftoverAfterLabor)}
-                      </strong>
-                    </span>
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="font-medium text-[#1F1B18]">
+                        {t('Varejo atual', 'Minorista actual')} ({formatBRL(b.retail.price)}/{recipe.yieldUnit})
+                      </span>
+                      <span className="font-mono tabular-nums text-[#6B645C]">
+                        {t('Lucro', 'Ganancia')}{' '}
+                        <strong className={b.retail.profitAfterDirect < 0 ? 'text-[#A83232]' : 'text-[#17573B]'}>
+                          {formatBRL(b.retail.profitAfterDirect)}/un
+                        </strong>{' '}
+                        · {t('Lote', 'Lote')}{' '}
+                        <strong className={b.retail.profitAfterDirect < 0 ? 'text-[#A83232]' : 'text-[#1E6F4C]'}>
+                          {formatBRL(b.retail.profitAfterDirect * recipe.yieldQty)}
+                        </strong>
+                      </span>
+                    </div>
+                    {b.retail.belowDirectCost && (
+                      <div className="text-[11px] text-[#A83232]">
+                        {t(
+                          `Abaixo do custo direto para comprar de novo. Mín.: ${formatBRL(b.retail.minUnitPrice)}/${recipe.yieldUnit}`,
+                          `Bajo el costo directo para volver a comprar. Mín.: ${formatBRL(b.retail.minUnitPrice)}/${recipe.yieldUnit}`
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
                 {b.wholesale && (
-                  <div className="flex flex-wrap justify-between gap-2">
-                    <span className="font-medium text-[#1F1B18]">
-                      {t('Atacado atual', 'Mayorista actual')} ({formatBRL(b.wholesale.price)})
-                    </span>
-                    <span className="font-mono tabular-nums text-[#6B645C]">
-                      {t('Lucro', 'Ganancia')}{' '}
-                      <strong className="text-[#17573B]">
-                        {formatBRL(b.wholesale.profitAfterDirect)}
-                      </strong>{' '}
-                      · {t('Sobra', 'Resta')}{' '}
-                      <strong
-                        className={
-                          b.wholesale.leftoverAfterLabor >= 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
-                        }
-                      >
-                        {formatBRL(b.wholesale.leftoverAfterLabor)}
-                      </strong>
-                    </span>
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="font-medium text-[#1F1B18]">
+                        {t('Atacado atual', 'Mayorista actual')} ({formatBRL(b.wholesale.price)}/{recipe.yieldUnit})
+                      </span>
+                      <span className="font-mono tabular-nums text-[#6B645C]">
+                        {t('Lucro', 'Ganancia')}{' '}
+                        <strong className={b.wholesale.profitAfterDirect < 0 ? 'text-[#A83232]' : 'text-[#17573B]'}>
+                          {formatBRL(b.wholesale.profitAfterDirect)}/un
+                        </strong>{' '}
+                        · {t('Lote', 'Lote')}{' '}
+                        <strong className={b.wholesale.profitAfterDirect < 0 ? 'text-[#A83232]' : 'text-[#1E6F4C]'}>
+                          {formatBRL(b.wholesale.profitAfterDirect * recipe.yieldQty)}
+                        </strong>
+                      </span>
+                    </div>
+                    {b.wholesale.belowDirectCost && (
+                      <div className="text-[11px] text-[#A83232]">
+                        {t(
+                          `Abaixo do custo direto para comprar de novo. Mín.: ${formatBRL(b.wholesale.minUnitPrice)}/${recipe.yieldUnit}`,
+                          `Bajo el costo directo para volver a comprar. Mín.: ${formatBRL(b.wholesale.minUnitPrice)}/${recipe.yieldUnit}`
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

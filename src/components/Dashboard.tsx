@@ -14,14 +14,13 @@ import {
   formatBRL,
   formatPercent,
   formatQty,
-  getLaborRate,
 } from '../lib/calc';
 import {
   translateCategory,
   translateOpLevel,
   useI18n,
 } from '../lib/i18n';
-import { computeRecipeBatchFinancials, formatBRLRange } from '../lib/production';
+import { computeRecipeBatchFinancials } from '../lib/production';
 import type { AppData, Recipe, RecipeCostBreakdown } from '../types';
 
 interface DashboardProps {
@@ -91,7 +90,6 @@ export function Dashboard({
       finalCount: finalRecipes.length,
       subCount: subrecipes.length,
       ingredientsCount: data.ingredients.length,
-      laborRate: getLaborRate(data.settings),
       avgNetMargin,
       hasExamples: data.recipes.some((r) => r.isExample),
     };
@@ -107,8 +105,8 @@ export function Dashboard({
           </h1>
           <p className="mt-1.5 text-sm text-[#6B645C] max-w-2xl">
             {t(
-              'Custos atualizados automaticamente a partir dos ingredientes, embalagens, subreceitas e hora de trabalho.',
-              'Costos actualizados automáticamente a partir de los ingredientes, embalajes, subrecetas y hora de trabajo.'
+              'Custos diretos atualizados automaticamente a partir dos ingredientes, embalagens, subreceitas e custo operacional.',
+              'Costos directos actualizados automáticamente a partir de los ingredientes, embalajes, subrecetas y costo operativo.'
             )}
           </p>
         </div>
@@ -139,7 +137,7 @@ export function Dashboard({
       {/* KPI Summary Strip */}
       <section
         aria-label={t('Resumo da confeitaria', 'Resumen de la pastelería')}
-        className="bg-white border border-[#E6E2DB] rounded-lg grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 lg:divide-x divide-[#E6E2DB]"
+        className="bg-white border border-[#E6E2DB] rounded-lg grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#E6E2DB]"
       >
         <div className="p-5 sm:p-6">
           <div className="text-xs font-medium text-[#6B645C]">
@@ -168,20 +166,7 @@ export function Dashboard({
           </div>
         </div>
 
-        <div className="p-5 sm:p-6 border-t lg:border-t-0 border-[#E6E2DB]">
-          <div className="text-xs font-medium text-[#6B645C]">
-            {t('Hora de trabalho', 'Hora de trabajo')}
-          </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-[#1F1B18] tabular-nums">
-            {formatBRL(stats.laborRate)}
-          </div>
-          <div className="mt-1 text-xs text-[#8C847B]">
-            {t('Meta', 'Meta')} {formatBRL(data.settings.desiredMonthlyIncome)}
-            {t('/mês', '/mes')}
-          </div>
-        </div>
-
-        <div className="p-5 sm:p-6 border-t lg:border-t-0 border-[#E6E2DB]">
+        <div className="p-5 sm:p-6">
           <div className="text-xs font-medium text-[#6B645C]">
             {t('Margem média de lucro', 'Margen promedio de ganancia')}
           </div>
@@ -189,7 +174,7 @@ export function Dashboard({
             {formatPercent(stats.avgNetMargin)}
           </div>
           <div className="mt-1 text-xs text-[#8C847B]">
-            {t('Lucro sobre varejo (sem MO no custo)', 'Ganancia sobre minorista (sin MO en costo)')}
+            {t('Lucro sobre varejo (custo direto)', 'Ganancia sobre minorista (costo directo)')}
           </div>
         </div>
       </section>
@@ -357,8 +342,7 @@ export function Dashboard({
                   <div className="mt-4 pt-4 border-t border-[#E6E2DB] space-y-2.5 text-sm">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-[#6B645C]">
-                        {t('Custo direto/', 'Costo directo/')}{recipe.yieldUnit}{' '}
-                        <span className="text-[11px] text-[#8C847B]">{t('(sem MO)', '(sin MO)')}</span>
+                        {t('Custo direto/', 'Costo directo/')}{recipe.yieldUnit}
                       </span>
                       <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
                         {formatBRL(b.directUnitCost)}
@@ -376,40 +360,22 @@ export function Dashboard({
 
                     {!recipe.isSubrecipe && (
                       <div className="mt-3 pt-3 border-t border-dashed border-[#E6E2DB] space-y-2 text-xs">
-                        {/* Shared certain direct cost + estimated MO range for the base batch */}
-                        <div className="space-y-0.5">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="font-medium text-[#1F1B18]">
-                              {t('Lote base', 'Lote base')} ({formatQty(recipe.yieldQty)}{' '}
-                              {recipe.yieldUnit})
-                            </span>
-                            <span className="font-mono text-[11px] text-[#6B645C] tabular-nums">
-                              {t('Direto', 'Directo')} {formatBRL(retailBatch.directCostWithoutLabor)}
-                            </span>
-                          </div>
-                          <div className="flex items-baseline justify-between gap-2 text-[11px] text-[#8C847B]">
-                            <span>{t('MO est. (−20% a +30%)', 'MO est. (−20% a +30%)')}</span>
-                            <span className="font-mono tabular-nums">
-                              {formatBRLRange(
-                                retailBatch.scenarios.laborMin,
-                                retailBatch.scenarios.laborMax
-                              )}
-                            </span>
-                          </div>
+                        {/* Shared direct cost for the base batch */}
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-medium text-[#1F1B18]">
+                            {t('Lote base', 'Lote base')} ({formatQty(recipe.yieldQty)}{' '}
+                            {recipe.yieldUnit})
+                          </span>
+                          <span className="font-mono text-[11px] text-[#6B645C] tabular-nums">
+                            {t('Direto', 'Directo')} {formatBRL(retailBatch.directCost)}
+                          </span>
                         </div>
 
                         {/* Side-by-side Varejo vs Atacado comparison */}
                         <div className="grid grid-cols-2 divide-x divide-[#E6E2DB] border border-[#E6E2DB] rounded-md overflow-hidden bg-white">
                           {channels.map(({ id, label, data: ch }) => {
-                            const hasWarn = ch.hasSalePrice && ch.scenarios.pessimisticUncovered;
-                            const isSevere =
-                              ch.scenarios.directCostUncovered ||
-                              ch.scenarios.realisticUncovered;
-                            const colBg = hasWarn
-                              ? isSevere
-                                ? 'bg-[#FDF4F4]'
-                                : 'bg-[#FBF4E7]/60'
-                              : 'bg-white';
+                            const hasWarn = ch.hasSalePrice && ch.belowDirectCost;
+                            const colBg = hasWarn ? 'bg-[#FDF4F4]' : 'bg-white';
 
                             return (
                               <div key={id} className={`flex flex-col ${colBg}`}>
@@ -419,12 +385,10 @@ export function Dashboard({
                                   </span>
                                   {hasWarn && (
                                     <AlertTriangle
-                                      className={`w-3.5 h-3.5 shrink-0 ${
-                                        isSevere ? 'text-[#A83232]' : 'text-[#9A6B25]'
-                                      }`}
+                                      className="w-3.5 h-3.5 shrink-0 text-[#A83232]"
                                       aria-label={`${label}: ${t(
-                                        'não cobre MO no cenário pessimista',
-                                        'no cubre MO en el escenario pesimista'
+                                        'abaixo do custo direto',
+                                        'por debajo del costo directo'
                                       )}`}
                                     />
                                   )}
@@ -451,20 +415,15 @@ export function Dashboard({
 
                                   <div className="pt-1.5 border-t border-dashed border-[#E6E2DB]">
                                     <div className="text-[10px] text-[#8C847B]">
-                                      {t('Sobra após MO (faixa)', 'Resta tras MO (rango)')}
+                                      {t('Lucro', 'Ganancia')}/{recipe.yieldUnit}
                                     </div>
                                     {ch.hasSalePrice ? (
                                       <div
-                                        className={`font-mono text-[11px] font-semibold tabular-nums leading-snug ${
-                                          ch.scenarios.profitMin < 0
-                                            ? 'text-[#A83232]'
-                                            : 'text-[#1E6F4C]'
+                                        className={`font-mono text-xs font-semibold tabular-nums ${
+                                          ch.unitProfit < 0 ? 'text-[#A83232]' : 'text-[#1E6F4C]'
                                         }`}
                                       >
-                                        <div>{formatBRL(ch.scenarios.profitMin)}</div>
-                                        <div className="text-[10px] font-normal text-[#8C847B]">
-                                          a {formatBRL(ch.scenarios.profitMax)}
-                                        </div>
+                                        {formatBRL(ch.unitProfit)}
                                       </div>
                                     ) : (
                                       <div className="text-[11px] text-[#8C847B]">
@@ -474,18 +433,26 @@ export function Dashboard({
                                   </div>
                                 </div>
 
-                                <div className="px-2.5 py-2 border-t border-[#BCDCC9] bg-[#EAF4EF]">
-                                  <div className="text-[10px] font-medium text-[#17573B]">
-                                    {t('Lucro (no bolso)', 'Ganancia (bolsillo)')}
+                                <div
+                                  className={`px-2.5 py-2 border-t ${
+                                    hasWarn
+                                      ? 'border-[#E5BABA] bg-[#FBECEC]'
+                                      : 'border-[#BCDCC9] bg-[#EAF4EF]'
+                                  }`}
+                                >
+                                  <div
+                                    className={`text-[10px] font-medium ${
+                                      hasWarn ? 'text-[#8C2323]' : 'text-[#17573B]'
+                                    }`}
+                                  >
+                                    {t('Lucro do lote', 'Ganancia del lote')}
                                   </div>
                                   <div
                                     className={`font-mono text-xs font-semibold tabular-nums ${
-                                      ch.hasSalePrice && ch.profitAfterDirect < 0
-                                        ? 'text-[#A83232]'
-                                        : 'text-[#17573B]'
+                                      hasWarn ? 'text-[#A83232]' : 'text-[#17573B]'
                                     }`}
                                   >
-                                    {ch.hasSalePrice ? formatBRL(ch.profitAfterDirect) : '—'}
+                                    {ch.hasSalePrice ? formatBRL(ch.profit) : '—'}
                                   </div>
                                 </div>
                               </div>
@@ -493,40 +460,24 @@ export function Dashboard({
                           })}
                         </div>
 
-                        {/* Pessimistic MO warnings per channel with minimum unit price */}
+                        {/* Below direct cost warnings per channel */}
                         {channels.map(({ id, label, data: ch }) =>
-                          ch.hasSalePrice && ch.scenarios.pessimisticUncovered ? (
+                          ch.hasSalePrice && ch.belowDirectCost ? (
                             <div
                               key={`warn-${id}`}
                               role="alert"
-                              className={`flex items-start gap-1.5 px-2.5 py-1.5 rounded text-[11px] leading-snug border ${
-                                ch.scenarios.directCostUncovered ||
-                                ch.scenarios.realisticUncovered
-                                  ? 'bg-[#FBECEC] border-[#E5BABA] text-[#8C2323]'
-                                  : 'bg-[#FBF4E7] border-[#E6D0A7] text-[#7A5318]'
-                              }`}
+                              className="flex items-start gap-1.5 px-2.5 py-1.5 rounded text-[11px] leading-snug border bg-[#FBECEC] border-[#E5BABA] text-[#8C2323]"
                             >
                               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                               <span>
                                 <strong>{label}:</strong>{' '}
-                                {ch.scenarios.directCostUncovered
-                                  ? t(
-                                      'não cobre nem o custo direto certo.',
-                                      'no cubre ni el costo directo cierto.'
-                                    )
-                                  : ch.scenarios.realisticUncovered
-                                    ? t(
-                                        'não cobre a MO realista nem pessimista.',
-                                        'no cubre la MO realista ni pesimista.'
-                                      )
-                                    : t(
-                                        'não cobre a MO no cenário pessimista (+30%).',
-                                        'no cubre la MO en el escenario pesimista (+30%).'
-                                      )}{' '}
+                                {t(
+                                  'abaixo do custo direto para comprar tudo de novo.',
+                                  'por debajo del costo directo para volver a comprar todo.'
+                                )}{' '}
                                 {t('Mín.:', 'Mín.:')}{' '}
                                 <strong className="font-mono tabular-nums">
-                                  {formatBRL(ch.scenarios.minUnitPriceForPessimistic)}/
-                                  {recipe.yieldUnit}
+                                  {formatBRL(ch.minUnitPriceForDirectCost)}/{recipe.yieldUnit}
                                 </strong>
                               </span>
                             </div>

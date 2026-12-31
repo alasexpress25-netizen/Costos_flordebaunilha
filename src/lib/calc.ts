@@ -172,20 +172,23 @@ export function getRecipeProfitPercent(recipe: Pick<Recipe, 'profitPercent'>): n
 function buildPriceComparison(
   price: number,
   directUnitCost: number,
-  laborUnitCost: number,
   deliveryCostPerUnit: number,
   paymentFeePercent: number,
   suggestedPrice: number,
   suggested70: number
 ): PriceComparison | null {
   if (!price || price <= 0) return null;
-  const paymentFeeAmount = price * (Math.max(0, paymentFeePercent) / 100);
+  const safeFeePct = Math.min(99, Math.max(0, paymentFeePercent));
+  const paymentFeeRate = safeFeePct / 100;
+  const paymentFeeAmount = price * paymentFeeRate;
   const grossProfit = price - directUnitCost;
   const profitAfterDirect = price - directUnitCost - deliveryCostPerUnit - paymentFeeAmount;
-  const leftoverAfterLabor = profitAfterDirect - laborUnitCost;
   const markupOnCostPercent =
     directUnitCost > 0 ? ((price - directUnitCost) / directUnitCost) * 100 : 0;
   const netMarginOnPricePercent = price > 0 ? (profitAfterDirect / price) * 100 : 0;
+  const belowDirectCost = profitAfterDirect < -0.0001;
+  const minUnitPrice =
+    paymentFeeRate < 1 ? (directUnitCost + deliveryCostPerUnit) / (1 - paymentFeeRate) : directUnitCost + deliveryCostPerUnit;
   const diffVsSuggested = price - suggestedPrice;
   const diffVsSuggested70 = price - suggested70;
 
@@ -194,12 +197,11 @@ function buildPriceComparison(
     grossProfit,
     netProfit: profitAfterDirect,
     profitAfterDirect,
-    noBolso: profitAfterDirect,
-    laborCostUnit: laborUnitCost,
-    leftoverAfterLabor,
     paymentFeeAmount,
     markupOnCostPercent,
     netMarginOnPricePercent,
+    belowDirectCost,
+    minUnitPrice,
     diffVsSuggested,
     diffVsSuggested70,
   };
@@ -346,17 +348,10 @@ export function calculateRecipeBreakdown(
   const operationalRatePerHour = getOperationalRate(recipe, settings);
   const operationalCost = operationalRatePerHour * prepHours;
 
-  // Mão de obra estimada — NÃO entra no custo direto! Sai do lucro.
-  const laborRatePerHour = getRecipeLaborRate(recipe, settings);
-  const laborCost = laborRatePerHour * prepHours;
-
   // CUSTO DIRETO = ingredientes (+ subreceitas diretas + perda) + embalagens + operacional
   const directBatchCost = ingredientsWithWasteCost + packagingCost + operationalCost;
   const yieldQty = Math.max(0.01, recipe.yieldQty || 1);
   const directUnitCost = directBatchCost / yieldQty;
-  const laborUnitCost = laborCost / yieldQty;
-  const totalWithLaborBatchCost = directBatchCost + laborCost;
-  const unitWithLaborCost = totalWithLaborBatchCost / yieldQty;
 
   const deliveryCost = Math.max(0, recipe.deliveryCostPerUnit || 0);
   const paymentFeeRate = Math.min(99, Math.max(0, recipe.paymentFeePercent || 0)) / 100;
@@ -374,8 +369,6 @@ export function calculateRecipeBreakdown(
       paymentFeeRate < 1 ? (perUnit + deliveryCost) / (1 - paymentFeeRate) : perUnit + deliveryCost;
     const profitPerUnit = perUnit - directUnitCost;
     const profitBatch = profitPerUnit * yieldQty;
-    const leftoverPerUnit = profitPerUnit - laborUnitCost;
-    const leftoverBatch = profitBatch - laborCost;
 
     return {
       marginPercent,
@@ -386,9 +379,6 @@ export function calculateRecipeBreakdown(
       perDozen: perUnit * 12,
       profitPerUnit,
       profitBatch,
-      laborUnit: laborUnitCost,
-      leftoverPerUnit,
-      leftoverBatch,
     };
   };
 
@@ -402,7 +392,6 @@ export function calculateRecipeBreakdown(
   const retail = buildPriceComparison(
     recipe.currentRetailPrice,
     directUnitCost,
-    laborUnitCost,
     deliveryCost,
     recipe.paymentFeePercent || 0,
     chosenTier.perUnit,
@@ -412,7 +401,6 @@ export function calculateRecipeBreakdown(
   const wholesale = buildPriceComparison(
     recipe.currentWholesalePrice,
     directUnitCost,
-    laborUnitCost,
     deliveryCost,
     recipe.paymentFeePercent || 0,
     chosenTier.perUnit,
@@ -427,13 +415,8 @@ export function calculateRecipeBreakdown(
     packagingCost,
     operationalRatePerHour,
     operationalCost,
-    laborRatePerHour,
-    laborCost,
-    laborUnitCost,
     directBatchCost,
     directUnitCost,
-    totalWithLaborBatchCost,
-    unitWithLaborCost,
     totalBatchCost: directBatchCost,
     unitCost: directUnitCost,
     unitCostWithDelivery,
@@ -444,8 +427,6 @@ export function calculateRecipeBreakdown(
     suggestedPriceWithFees: chosenTier.perUnitWithFees,
     suggestedProfitUnit: chosenTier.profitPerUnit,
     suggestedProfitBatch: chosenTier.profitBatch,
-    suggestedLeftoverUnit: chosenTier.leftoverPerUnit,
-    suggestedLeftoverBatch: chosenTier.leftoverBatch,
     ingredientLines,
     subrecipeLines,
     packagingLines,
