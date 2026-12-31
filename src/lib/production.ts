@@ -83,11 +83,15 @@ export interface ProductionCostSummary {
   operationalCost: number;
   laborRatePerHour: number;
   laborLevel: LaborLevelKey;
-  laborCost: number;
-  totalCost: number;
-  unitCost: number;
-  baseBatchCost: number;
-  baseUnitCost: number;
+  laborCost: number; // estimada realista — NÃO entra no custo direto; sai do lucro
+  directCost: number; // custo direto certo = ingredientes + perda + embalagens + operacional
+  directUnitCost: number; // directCost / desiredQty
+  totalWithLaborCost: number; // referência: directCost + laborCost
+  unitWithLaborCost: number; // referência: totalWithLaborCost / desiredQty
+  totalCost: number; // igual a directCost (custo direto, sem mão de obra)
+  unitCost: number; // igual a directUnitCost (custo direto por unidade, sem mão de obra)
+  baseBatchCost: number; // custo direto do lote base
+  baseUnitCost: number; // custo direto por unidade no lote base
 }
 
 export type ProductionSaleChannel = 'varejo' | 'atacado' | 'sugerido70';
@@ -134,10 +138,11 @@ export interface LaborScenarioResult {
   description: string;
   laborMinutes: number;
   laborCost: number;
-  totalCost: number;
-  netProfit: number;
-  netMarginPercent: number;
-  noBolso: number;
+  totalCost: number; // referência: direto + MO deste cenário (para cobrir tudo)
+  leftover: number; // sobra depois da mão de obra = lucro - laborCost
+  netProfit: number; // alias de leftover (sobra depois da mão de obra)
+  netMarginPercent: number; // sobra / venda * 100
+  noBolso: number; // lucro inteiro (= venda - direto - entrega - taxa = MO + sobra)
   coversLabor: boolean;
 }
 
@@ -150,8 +155,8 @@ export interface ProductionLaborScenarios {
   laborMax: number;
   totalCostMin: number;
   totalCostMax: number;
-  profitMin: number;
-  profitMax: number;
+  profitMin: number; // sobra mínima (cenário pessimista)
+  profitMax: number; // sobra máxima (cenário otimista)
   profitMarginMin: number;
   profitMarginMax: number;
   pessimisticShortfall: number;
@@ -164,18 +169,23 @@ export interface ProductionLaborScenarios {
 export interface ProductionFinancialSummary {
   channel: ProductionSaleChannel;
   channelLabel: string;
+  chosenProfitPercent: number;
   hasSalePrice: boolean;
   unitSalePrice: number;
-  directCostWithoutLabor: number;
-  laborCost: number;
-  totalCostWithLabor: number;
+  directCostWithoutLabor: number; // custo direto certo (sem MO)
+  laborCost: number; // sua mão de obra estimada (realista) — sai do lucro
+  totalCostWithLabor: number; // referência: direto + MO realista
   totalSale: number;
   deliveryCostTotal: number;
   paymentFeeTotal: number;
-  netProfit: number;
-  totalGainWithLabor: number;
-  netMarginPercent: number;
-  totalGainMarginPercent: number;
+  profitAfterDirect: number; // lucro = venda - custo direto - entrega - taxa (= noBolso)
+  leftoverAfterLabor: number; // sobra depois da MO realista = profitAfterDirect - laborCost
+  netProfit: number; // alias de leftoverAfterLabor (compatibilidade)
+  totalGainWithLabor: number; // no bolso = profitAfterDirect (= MO + sobra)
+  profitMarkupPercent: number; // (venda líquida - custo direto) / custo direto * 100
+  profitMarginOnSalePercent: number; // lucro / venda * 100
+  netMarginPercent: number; // sobra / venda * 100
+  totalGainMarginPercent: number; // lucro (no bolso) / venda * 100
   scenarios: ProductionLaborScenarios;
 }
 
@@ -468,11 +478,11 @@ export function computeLaborScenarios(params: {
     const laborMinutes = cleanFloat(Math.max(0, baseActiveMinutes) * cfg.multiplier, 2);
     const laborCost = cleanFloat(Math.max(0, baseLaborCost) * cfg.multiplier, 4);
     const totalCost = cleanFloat(directCostCertain + laborCost, 4);
-    const netProfit = hasSalePrice
-      ? cleanFloat(totalSale - totalCost - deliveryCostTotal - paymentFeeTotal, 4)
+    const leftover = hasSalePrice
+      ? cleanFloat(noBolsoValue - laborCost, 4)
       : 0;
     const netMarginPercent =
-      hasSalePrice && totalSale > 0 ? cleanFloat((netProfit / totalSale) * 100, 1) : 0;
+      hasSalePrice && totalSale > 0 ? cleanFloat((leftover / totalSale) * 100, 1) : 0;
 
     return {
       key: cfg.key,
@@ -483,10 +493,11 @@ export function computeLaborScenarios(params: {
       laborMinutes,
       laborCost,
       totalCost,
-      netProfit,
+      leftover,
+      netProfit: leftover,
       netMarginPercent,
       noBolso: noBolsoValue,
-      coversLabor: hasSalePrice ? netProfit >= -0.0001 : true,
+      coversLabor: hasSalePrice ? leftover >= -0.0001 : true,
     };
   });
 
@@ -536,16 +547,27 @@ export function computeLaborScenarios(params: {
 export function computeProductionFinancials(
   recipe: Pick<
     Recipe,
-    'currentRetailPrice' | 'currentWholesalePrice' | 'deliveryCostPerUnit' | 'paymentFeePercent'
+    | 'currentRetailPrice'
+    | 'currentWholesalePrice'
+    | 'deliveryCostPerUnit'
+    | 'paymentFeePercent'
+    | 'profitPercent'
   >,
   desiredQty: number,
   costs: ProductionCostSummary,
-  baseBreakdown: Pick<RecipeCostBreakdown, 'suggestedTiers'>,
+  baseBreakdown: Pick<RecipeCostBreakdown, 'suggestedTiers' | 'chosenProfitPercent' | 'suggestedPrice'>,
   requestedChannel?: ProductionSaleChannel,
   activeMinutes?: number
 ): ProductionFinancialSummary {
   const safeDesiredQty = Number.isFinite(desiredQty) && desiredQty > 0 ? desiredQty : 0;
   const channel = requestedChannel ?? getDefaultSaleChannel(recipe);
+  const chosenProfitPercent =
+    typeof baseBreakdown.chosenProfitPercent === 'number' &&
+    Number.isFinite(baseBreakdown.chosenProfitPercent)
+      ? baseBreakdown.chosenProfitPercent
+      : typeof recipe.profitPercent === 'number' && Number.isFinite(recipe.profitPercent)
+        ? Math.max(0, recipe.profitPercent)
+        : 70;
 
   let channelLabel = 'Varejo';
   let unitSalePrice = 0;
@@ -563,12 +585,18 @@ export function computeProductionFinancials(
         ? recipe.currentWholesalePrice
         : 0;
   } else {
-    const tier =
-      baseBreakdown.suggestedTiers.find((t) => t.marginPercent === 70) ||
-      baseBreakdown.suggestedTiers[1] ||
-      baseBreakdown.suggestedTiers[0];
-    channelLabel = tier ? `Sug. ${tier.marginPercent}%` : 'Sug. 70%';
-    unitSalePrice = tier && Number.isFinite(tier.perUnit) && tier.perUnit > 0 ? tier.perUnit : 0;
+    const pctLabel = chosenProfitPercent.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    channelLabel = `Sug. ${pctLabel}%`;
+    const chosenTier = baseBreakdown.suggestedTiers.find((t) => t.isChosen);
+    const directUnitForSuggested =
+      safeDesiredQty > 0 ? costs.directCost / safeDesiredQty : costs.baseUnitCost;
+    const computedFromChosen = directUnitForSuggested * (1 + chosenProfitPercent / 100);
+    unitSalePrice =
+      chosenTier && Number.isFinite(chosenTier.perUnit) && chosenTier.perUnit > 0 && costs.directCost === 0
+        ? chosenTier.perUnit
+        : computedFromChosen > 0
+          ? computedFromChosen
+          : baseBreakdown.suggestedPrice || 0;
   }
 
   const hasSalePrice = unitSalePrice > 0;
@@ -577,7 +605,7 @@ export function computeProductionFinancials(
     4
   );
   const laborCost = cleanFloat(costs.laborCost, 4);
-  const totalCostWithLabor = cleanFloat(costs.totalCost, 4);
+  const totalCostWithLabor = cleanFloat(directCostWithoutLabor + laborCost, 4);
 
   const totalSale = cleanFloat(unitSalePrice * safeDesiredQty, 4);
   const deliveryCostTotal = cleanFloat(
@@ -587,17 +615,25 @@ export function computeProductionFinancials(
   const paymentFeeRate = Math.min(99, Math.max(0, recipe.paymentFeePercent || 0)) / 100;
   const paymentFeeTotal = cleanFloat(totalSale * paymentFeeRate, 4);
 
-  const netProfit = hasSalePrice
-    ? cleanFloat(totalSale - totalCostWithLabor - deliveryCostTotal - paymentFeeTotal, 4)
+  // LUCRO = venda - custo direto - entrega - taxa (= no bolso!)
+  const profitAfterDirect = hasSalePrice
+    ? cleanFloat(totalSale - directCostWithoutLabor - deliveryCostTotal - paymentFeeTotal, 4)
     : 0;
-  const totalGainWithLabor = hasSalePrice
-    ? cleanFloat(netProfit + laborCost, 4)
+  // SOBRA DEPOIS DA SUA MÃO DE OBRA = lucro - mão de obra estimada (realista)
+  const leftoverAfterLabor = hasSalePrice
+    ? cleanFloat(profitAfterDirect - laborCost, 4)
     : 0;
+  const totalGainWithLabor = profitAfterDirect;
 
+  const profitMarkupPercent =
+    hasSalePrice && directCostWithoutLabor > 0
+      ? cleanFloat((profitAfterDirect / directCostWithoutLabor) * 100, 1)
+      : 0;
+  const profitMarginOnSalePercent =
+    hasSalePrice && totalSale > 0 ? cleanFloat((profitAfterDirect / totalSale) * 100, 1) : 0;
   const netMarginPercent =
-    hasSalePrice && totalSale > 0 ? cleanFloat((netProfit / totalSale) * 100, 1) : 0;
-  const totalGainMarginPercent =
-    hasSalePrice && totalSale > 0 ? cleanFloat((totalGainWithLabor / totalSale) * 100, 1) : 0;
+    hasSalePrice && totalSale > 0 ? cleanFloat((leftoverAfterLabor / totalSale) * 100, 1) : 0;
+  const totalGainMarginPercent = profitMarginOnSalePercent;
 
   const baseActiveMinutes =
     typeof activeMinutes === 'number' && Number.isFinite(activeMinutes)
@@ -621,6 +657,7 @@ export function computeProductionFinancials(
   return {
     channel,
     channelLabel,
+    chosenProfitPercent,
     hasSalePrice,
     unitSalePrice: cleanFloat(unitSalePrice, 4),
     directCostWithoutLabor,
@@ -629,8 +666,12 @@ export function computeProductionFinancials(
     totalSale,
     deliveryCostTotal,
     paymentFeeTotal,
-    netProfit,
+    profitAfterDirect,
+    leftoverAfterLabor,
+    netProfit: leftoverAfterLabor,
     totalGainWithLabor,
+    profitMarkupPercent,
+    profitMarginOnSalePercent,
     netMarginPercent,
     totalGainMarginPercent,
     scenarios,
@@ -639,7 +680,7 @@ export function computeProductionFinancials(
 
 /**
  * Reuses computeProductionFinancials for a recipe's base yield using its existing RecipeCostBreakdown.
- * Keeps recetario totals 100% consistent with existing pricing math in calc.ts.
+ * Keeps recetario totals 100% consistent with the direct-cost-first pricing math in calc.ts.
  */
 export function computeRecipeBatchFinancials(
   recipe: Pick<
@@ -647,6 +688,7 @@ export function computeRecipeBatchFinancials(
     | 'yieldQty'
     | 'prepTimeMinutes'
     | 'laborLevel'
+    | 'profitPercent'
     | 'currentRetailPrice'
     | 'currentWholesalePrice'
     | 'deliveryCostPerUnit'
@@ -667,10 +709,14 @@ export function computeRecipeBatchFinancials(
     laborRatePerHour: breakdown.laborRatePerHour,
     laborLevel: recipe.laborLevel ?? 'global',
     laborCost: breakdown.laborCost,
-    totalCost: breakdown.totalBatchCost,
-    unitCost: breakdown.unitCost,
-    baseBatchCost: breakdown.totalBatchCost,
-    baseUnitCost: breakdown.unitCost,
+    directCost: breakdown.directBatchCost,
+    directUnitCost: breakdown.directUnitCost,
+    totalWithLaborCost: breakdown.totalWithLaborBatchCost,
+    unitWithLaborCost: breakdown.unitWithLaborCost,
+    totalCost: breakdown.directBatchCost,
+    unitCost: breakdown.directUnitCost,
+    baseBatchCost: breakdown.directBatchCost,
+    baseUnitCost: breakdown.directUnitCost,
   };
   return computeProductionFinancials(
     recipe,
@@ -962,8 +1008,11 @@ export function calculateProductionPlan(
   const operationalRatePerHour = getOperationalRate(recipe, settings);
   const operationalCost = operationalRatePerHour * activeHours;
 
-  const totalCost = ingredientsWithWasteCost + packagingCost + operationalCost + laborCost;
-  const unitCost = safeDesiredQty > 0 ? totalCost / safeDesiredQty : 0;
+  // Custo direto = ingredientes (+ perda) + embalagens + operacional. Mão de obra NÃO entra aqui!
+  const directCost = ingredientsWithWasteCost + packagingCost + operationalCost;
+  const directUnitCost = safeDesiredQty > 0 ? directCost / safeDesiredQty : 0;
+  const totalWithLaborCost = directCost + laborCost;
+  const unitWithLaborCost = safeDesiredQty > 0 ? totalWithLaborCost / safeDesiredQty : 0;
 
   const costs: ProductionCostSummary = {
     ingredientsRawCost,
@@ -976,10 +1025,14 @@ export function calculateProductionPlan(
     laborRatePerHour,
     laborLevel: recipe.laborLevel ?? 'global',
     laborCost,
-    totalCost,
-    unitCost,
-    baseBatchCost: baseBreakdown.totalBatchCost,
-    baseUnitCost: baseBreakdown.unitCost,
+    directCost,
+    directUnitCost,
+    totalWithLaborCost,
+    unitWithLaborCost,
+    totalCost: directCost,
+    unitCost: directUnitCost,
+    baseBatchCost: baseBreakdown.directBatchCost,
+    baseUnitCost: baseBreakdown.directUnitCost,
   };
 
   const financials = computeProductionFinancials(

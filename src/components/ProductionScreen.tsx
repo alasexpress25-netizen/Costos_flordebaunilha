@@ -822,7 +822,7 @@ export function ProductionScreen({
                 },
                 {
                   id: 'sugerido70',
-                  label: t('Sug. 70%', 'Sug. 70%'),
+                  label: `Sug. ${formatQty(plan.baseBreakdown.chosenProfitPercent)}%`,
                   disabled: false,
                 },
               ] as const
@@ -876,7 +876,7 @@ export function ProductionScreen({
 
           <div className="p-4 sm:p-5 border-r border-[#E6E2DB]">
             <div className="text-xs font-medium text-[#6B645C]">
-              {t('Lucro (faixa além da MO)', 'Ganancia (rango sobre MO)')}
+              {t('Sobra após MO (faixa)', 'Resta tras MO (rango)')}
             </div>
             <div
               className={`mt-1.5 font-mono text-[15px] sm:text-lg lg:text-xl font-semibold tabular-nums leading-snug ${
@@ -905,22 +905,25 @@ export function ProductionScreen({
 
           <div className="p-4 sm:p-5 bg-[#EAF4EF]">
             <div className="text-xs font-medium text-[#17573B]">
-              {t('No bolso (lucro + sua MO)', 'En el bolsillo (ganancia + tu MO)')}
+              {t('Lucro = no bolso (MO + sobra)', 'Ganancia = bolsillo (MO + resta)')}
             </div>
             <div
               className={`mt-1.5 font-mono text-lg sm:text-xl lg:text-2xl font-semibold tabular-nums leading-snug ${
-                plan.financials.hasSalePrice && plan.financials.totalGainWithLabor < 0
+                plan.financials.hasSalePrice && plan.financials.profitAfterDirect < 0
                   ? 'text-[#A83232]'
                   : 'text-[#17573B]'
               }`}
             >
               {plan.financials.hasSalePrice
-                ? formatBRL(plan.financials.totalGainWithLabor)
+                ? formatBRL(plan.financials.profitAfterDirect)
                 : formatBRL(plan.financials.laborCost)}
             </div>
             <div className="mt-1 text-xs text-[#2D6A4F]">
               {plan.financials.hasSalePrice
-                ? t('Igual nos 3 cenários', 'Igual en los 3 escenarios')
+                ? t(
+                    `${formatPercent(plan.financials.profitMarkupPercent)} s/ custo direto`,
+                    `${formatPercent(plan.financials.profitMarkupPercent)} s/ costo directo`
+                  )
                 : t('Apenas sua mão de obra', 'Solo tu mano de obra')}
             </div>
           </div>
@@ -1103,15 +1106,16 @@ export function ProductionScreen({
         <div className="px-5 py-3.5 border-b border-[#E6E2DB] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
           <div>
             <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
-              {t('Cenários de mão de obra estimada', 'Escenarios de mano de obra estimada')}
+              {t('Sua mão de obra saindo do lucro (3 cenários)', 'Tu mano de obra saliendo de la ganancia (3 escenarios)')}
             </h2>
             <p className="text-xs text-[#6B645C] mt-0.5">
-              {t('O custo direto certo', 'El costo directo cierto')} ({formatBRL(plan.financials.directCostWithoutLabor)}){' '}
-              {t('e o valor', 'y el monto')}{' '}
+              {t('O custo direto', 'El costo directo')} ({formatBRL(plan.financials.directCostWithoutLabor)}){' '}
+              {t('e o lucro =', 'y la ganancia =')}{' '}
               <strong className="text-[#17573B]">{t('no bolso', 'en el bolsillo')}</strong>{' '}
+              ({plan.financials.hasSalePrice ? formatBRL(plan.financials.profitAfterDirect) : '—'}){' '}
               {t(
-                'são iguais nos 3 cenários — só muda quanto vai para a sua mão de obra.',
-                'son iguales en los 3 escenarios — solo cambia cuánto va a tu mano de obra.'
+                'são iguais nos 3 cenários — só muda quanto da MO é descontado do lucro e o que sobra.',
+                'son iguales en los 3 escenarios — solo cambia cuánto de la MO se descuenta de la ganancia y lo que resta.'
               )}
             </p>
           </div>
@@ -1161,33 +1165,35 @@ export function ProductionScreen({
 
                 <div className="space-y-1.5 text-xs">
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#6B645C]">{t('MO estimada', 'MO estimada')}</span>
-                    <span className="font-mono font-medium text-[#1F1B18] tabular-nums">
-                      {formatBRL(sc.laborCost)}
+                    <span className="text-[#17573B] font-medium">
+                      {t('Lucro (no bolso)', 'Ganancia (bolsillo)')}
+                    </span>
+                    <span className="font-mono font-semibold text-[#17573B] tabular-nums">
+                      {plan.financials.hasSalePrice ? formatBRL(sc.noBolso) : '—'}
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
                     <span className="text-[#6B645C]">
-                      {t('Custo total (direto + MO)', 'Costo total (directo + MO)')}
+                      {t('Sua MO (estimada)', 'Tu MO (estimada)')}
                     </span>
                     <span className="font-mono font-medium text-[#1F1B18] tabular-nums">
-                      {formatBRL(sc.totalCost)}
+                      −{formatBRL(sc.laborCost)}
                     </span>
                   </div>
                   <div className="pt-1.5 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2">
                     <span className="text-[#1F1B18] font-medium">
-                      {t('Lucro líquido', 'Ganancia neta')}
+                      {t('Sobra depois da MO', 'Resta tras la MO')}
                     </span>
                     <span
                       className={`font-mono text-sm font-semibold tabular-nums ${
                         !plan.financials.hasSalePrice
                           ? 'text-[#8C847B]'
-                          : sc.netProfit >= 0
+                          : sc.leftover >= 0
                             ? 'text-[#1E6F4C]'
                             : 'text-[#A83232]'
                       }`}
                     >
-                      {plan.financials.hasSalePrice ? formatBRL(sc.netProfit) : '—'}
+                      {plan.financials.hasSalePrice ? formatBRL(sc.leftover) : '—'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1207,8 +1213,8 @@ export function ProductionScreen({
                         : sc.coversLabor
                           ? t('Cobre 100% da MO', 'Cubre el 100% de la MO')
                           : t(
-                              `Falta ${formatBRL(Math.abs(sc.netProfit))} p/ cobrir MO`,
-                              `Faltan ${formatBRL(Math.abs(sc.netProfit))} p/ cubrir MO`
+                              `Falta ${formatBRL(Math.abs(sc.leftover))} p/ cobrir MO`,
+                              `Faltan ${formatBRL(Math.abs(sc.leftover))} p/ cubrir MO`
                             )}
                     </span>
                     {plan.financials.hasSalePrice && (
@@ -1219,19 +1225,9 @@ export function ProductionScreen({
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[#E6E2DB] flex items-baseline justify-between gap-2 text-xs">
-                  <span className="font-medium text-[#17573B]">{t('No bolso', 'En el bolsillo')}</span>
-                  <span
-                    className={`font-mono font-semibold tabular-nums ${
-                      plan.financials.hasSalePrice && sc.noBolso < 0
-                        ? 'text-[#A83232]'
-                        : 'text-[#17573B]'
-                    }`}
-                  >
-                    {plan.financials.hasSalePrice
-                      ? formatBRL(sc.noBolso)
-                      : formatBRL(sc.laborCost)}
-                  </span>
+                <div className="pt-2 border-t border-[#E6E2DB] flex items-baseline justify-between gap-2 text-[11px] text-[#6B645C]">
+                  <span>{t('Ref. direto + MO', 'Ref. directo + MO')}</span>
+                  <span className="font-mono tabular-nums">{formatBRL(sc.totalCost)}</span>
                 </div>
               </div>
             );
@@ -1245,14 +1241,14 @@ export function ProductionScreen({
           <div>
             <h2 className="font-display text-lg font-semibold text-[#1F1B18]">
               {t(
-                'Comparativo por lote (custo, venda e faixa de lucro)',
-                'Comparativo por lote (costo, venta y rango de ganancia)'
+                'Comparativo por lote (direto, venda, lucro e sobra)',
+                'Comparativo por lote (directo, venta, ganancia y resta)'
               )}
             </h2>
             <p className="text-xs text-[#6B645C] mt-0.5">
               {t(
-                'Faixa de lucro vai do cenário pessimista (+30% MO) ao otimista (−20% MO). No bolso = lucro + sua MO (constante).',
-                'El rango de ganancia va del escenario pesimista (+30% MO) al optimista (−20% MO). En el bolsillo = ganancia + tu MO (constante).'
+                'Lucro (no bolso) = venda − custo direto (constante). A faixa de sobra vai do cenário pessimista (+30% MO) ao otimista (−20% MO).',
+                'Ganancia (bolsillo) = venta − costo directo (constante). El rango de resta va del escenario pesimista (+30% MO) al optimista (−20% MO).'
               )}
             </p>
           </div>
@@ -1327,7 +1323,7 @@ export function ProductionScreen({
                       </div>
                     </div>
                     <div className="col-span-2 flex justify-between gap-2 pt-1.5 border-t border-dashed border-[#E6E2DB]">
-                      <span className="text-[#6B645C]">{t('Lucro (faixa)', 'Ganancia (rango)')}</span>
+                      <span className="text-[#6B645C]">{t('Sobra após MO (faixa)', 'Resta tras MO (rango)')}</span>
                       <span
                         className={`font-mono font-semibold tabular-nums text-right ${
                           !row.financials.hasSalePrice
@@ -1344,17 +1340,17 @@ export function ProductionScreen({
                     </div>
                     <div className="col-span-2 flex justify-between gap-2 pt-1 border-t border-dashed border-[#E6E2DB]">
                       <span className="text-[#17573B] font-medium">
-                        {t('No bolso (lucro + MO)', 'En el bolsillo (ganancia + MO)')}
+                        {t('Lucro = no bolso (MO + sobra)', 'Ganancia = bolsillo (MO + resta)')}
                       </span>
                       <span
                         className={`font-mono font-semibold tabular-nums ${
-                          row.financials.hasSalePrice && row.financials.totalGainWithLabor < 0
+                          row.financials.hasSalePrice && row.financials.profitAfterDirect < 0
                             ? 'text-[#A83232]'
                             : 'text-[#17573B]'
                         }`}
                       >
                         {row.financials.hasSalePrice
-                          ? formatBRL(row.financials.totalGainWithLabor)
+                          ? formatBRL(row.financials.profitAfterDirect)
                           : formatBRL(row.financials.laborCost)}
                       </span>
                     </div>
@@ -1380,10 +1376,10 @@ export function ProductionScreen({
                   {t('Total venda', 'Total venta')}
                 </th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">
-                  {t('Lucro (faixa)', 'Ganancia (rango)')}
+                  {t('Sobra após MO', 'Resta tras MO')}
                 </th>
                 <th className="py-2.5 px-4 text-right whitespace-nowrap">
-                  {t('No bolso', 'En el bolsillo')}
+                  {t('Lucro (no bolso)', 'Ganancia (bolsillo)')}
                 </th>
               </tr>
             </thead>
@@ -1673,7 +1669,7 @@ export function ProductionScreen({
             {/* 2. Mão de obra estimada */}
             <div className="pt-3 border-t border-[#E6E2DB] space-y-1.5 text-sm">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B645C]">
-                {t('2. Mão de obra estimada', '2. Mano de obra estimada')} ({laborRateLabel})
+                {t('2. Mão de obra estimada (sai do lucro)', '2. Mano de obra estimada (sale de la ganancia)')} ({laborRateLabel})
               </div>
               {plan.financials.scenarios.list.map((sc) => (
                 <div key={sc.key} className="flex justify-between gap-2 text-xs">
@@ -1698,7 +1694,7 @@ export function ProductionScreen({
               )}
 
               <div className="pt-2 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2 text-xs">
-                <span className="text-[#6B645C]">{t('Custo total (faixa)', 'Costo total (rango)')}</span>
+                <span className="text-[#6B645C]">{t('Ref. direto + MO (faixa)', 'Ref. directo + MO (rango)')}</span>
                 <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
                   {formatBRLRange(
                     plan.financials.scenarios.totalCostMin,
@@ -1707,9 +1703,9 @@ export function ProductionScreen({
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2 text-xs">
-                <span className="text-[#6B645C]">{t('Custo base/', 'Costo base/')}{recipe.yieldUnit}</span>
+                <span className="text-[#6B645C]">{t('Custo direto/', 'Costo directo/')}{recipe.yieldUnit}</span>
                 <span className="font-mono font-medium text-[#6B645C] tabular-nums">
-                  {formatBRL(plan.costs.unitCost)}
+                  {formatBRL(plan.costs.directUnitCost)}
                 </span>
               </div>
             </div>
@@ -1752,7 +1748,7 @@ export function ProductionScreen({
                 <>
                   <div className="pt-2 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2">
                     <span className="text-[#1F1B18] font-medium text-xs">
-                      {t('Lucro (faixa)', 'Ganancia (rango)')}
+                      {t('Sobra após MO (faixa)', 'Resta tras MO (rango)')}
                     </span>
                     <span
                       className={`font-mono font-semibold tabular-nums text-right ${
@@ -1770,20 +1766,20 @@ export function ProductionScreen({
                   <div className="px-3 py-2.5 bg-[#EAF4EF] border border-[#BCDCC9] rounded-md flex items-baseline justify-between gap-2">
                     <div>
                       <div className="font-semibold text-[#17573B] text-sm">
-                        {t('Total no bolso', 'Total en el bolsillo')}
+                        {t('Lucro = no bolso', 'Ganancia = bolsillo')}
                       </div>
                       <div className="text-[11px] text-[#2D6A4F]">
-                        {t('Lucro + sua MO', 'Ganancia + tu MO')}
+                        {t('MO + sobra', 'MO + resta')}
                       </div>
                     </div>
                     <span
                       className={`font-mono text-lg font-semibold tabular-nums ${
-                        plan.financials.totalGainWithLabor >= 0
+                        plan.financials.profitAfterDirect >= 0
                           ? 'text-[#17573B]'
                           : 'text-[#A83232]'
                       }`}
                     >
-                      {formatBRL(plan.financials.totalGainWithLabor)}
+                      {formatBRL(plan.financials.profitAfterDirect)}
                     </span>
                   </div>
                   {plan.financials.scenarios.pessimisticUncovered && (
@@ -1817,12 +1813,9 @@ export function ProductionScreen({
                 </>
               ) : (
                 <p className="text-xs text-[#8C847B] leading-relaxed">
-                  {t(
-                    'Defina um preço de venda na receita ou selecione ',
-                    'Define un precio de venta en la receta o selecciona '
-                  )}
-                  <strong>Sug. 70%</strong>{' '}
-                  {t('acima para ver a faixa de lucro.', 'arriba para ver el rango de ganancia.')}
+                  {t('Defina um preço na receita ou selecione ', 'Define un precio en la receta o selecciona ')}
+                  <strong>Sug. {formatQty(plan.baseBreakdown.chosenProfitPercent)}%</strong>{' '}
+                  {t('acima para ver lucro e sobra.', 'arriba para ver ganancia y resta.')}
                 </p>
               )}
 
@@ -1924,7 +1917,7 @@ export function ProductionScreen({
                             </span>
                           </div>
                           <div className="flex justify-between gap-1">
-                            <span className="font-sans text-[#6B645C]">{t('Lucro:', 'Ganancia:')}</span>
+                            <span className="font-sans text-[#6B645C]">{t('Sobra:', 'Resta:')}</span>
                             <span
                               className={`font-semibold ${
                                 parsed.netProfit === null

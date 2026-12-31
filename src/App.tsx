@@ -116,6 +116,7 @@ function createEmptyRecipe(defaultOperationalRate: number): Recipe {
     wastePercent: 0,
     deliveryCostPerUnit: 0,
     paymentFeePercent: 0,
+    profitPercent: 100,
     currentRetailPrice: 0,
     currentWholesalePrice: 0,
     photoUrl: '',

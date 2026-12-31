@@ -77,8 +77,8 @@ export function RecipesList({
           </h1>
           <p className="mt-1 text-sm text-[#6B645C]">
             {t(
-              'Separação entre custo direto certo e mão de obra estimada (otimista −20%, realista e pessimista +30%), com lucro em faixa e ganho no bolso.',
-              'Separación entre costo directo cierto y mano de obra estimada (optimista −20%, realista y pesimista +30%), con ganancia en rango y en el bolsillo.'
+              'Custo direto sem mão de obra. O percentual é sobre o custo direto e a mão de obra estimada (otimista −20%, realista e pessimista +30%) sai do lucro.',
+              'Costo directo sin mano de obra. El porcentaje es sobre el costo directo y la mano de obra estimada (optimista −20%, realista y pesimista +30%) sale de la ganancia.'
             )}
           </p>
         </div>
@@ -126,7 +126,7 @@ export function RecipesList({
                 { id: 'auto', label: t('Auto', 'Auto') },
                 { id: 'varejo', label: t('Varejo', 'Minorista') },
                 { id: 'atacado', label: t('Atacado', 'Mayorista') },
-                { id: 'sugerido70', label: t('Sug. 70%', 'Sug. 70%') },
+                { id: 'sugerido70', label: t('Sug. da receita', 'Sug. de receta') },
               ] as const
             ).map((opt) => (
               <button
@@ -158,15 +158,15 @@ export function RecipesList({
       </div>
 
       <p className="text-xs text-[#6B645C] -mt-2">
-        <strong>{t('Lucro (faixa)', 'Ganancia (rango)')}</strong> ={' '}
+        <strong className="text-[#17573B]">{t('Lucro (no bolso)', 'Ganancia (bolsillo)')}</strong> ={' '}
         {t(
-          'do cenário pessimista (+30% MO) ao otimista (−20% MO). ',
-          'del escenario pesimista (+30% MO) al optimista (−20% MO). '
+          'venda − custo direto (é a soma da MO + sobra). ',
+          'venta − costo directo (es la suma de MO + resta). '
         )}
-        <strong className="text-[#17573B]">{t('No bolso', 'En el bolsillo')}</strong> ={' '}
+        <strong>{t('Sobra após MO (faixa)', 'Resta tras MO (rango)')}</strong> ={' '}
         {t(
-          'lucro + sua MO (igual nos 3 cenários).',
-          'ganancia + tu MO (igual en los 3 escenarios).'
+          'do cenário pessimista (+30% MO) ao otimista (−20% MO).',
+          'del escenario pesimista (+30% MO) al optimista (−20% MO).'
         )}
       </p>
 
@@ -245,7 +245,7 @@ export function RecipesList({
 
                     <div className="col-span-2 pt-1.5 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-2">
                       <span className="text-[#6B645C]">
-                        {t('Lucro (faixa)', 'Ganancia (rango)')}
+                        {t('Sobra após MO (faixa)', 'Resta tras MO (rango)')}
                       </span>
                       <div className="text-right">
                         <div
@@ -263,8 +263,7 @@ export function RecipesList({
                         </div>
                         {f.hasSalePrice && (
                           <div className="font-mono text-[10px] text-[#8C847B] tabular-nums">
-                            {formatPercent(f.scenarios.profitMarginMin)} a{' '}
-                            {formatPercent(f.scenarios.profitMarginMax)}
+                            {t('Sug.:', 'Sug.:')} {formatQty(b.chosenProfitPercent)}% = {formatBRL(b.suggestedPrice)}/{recipe.yieldUnit}
                           </div>
                         )}
                       </div>
@@ -272,16 +271,16 @@ export function RecipesList({
 
                     <div className="col-span-2 px-2.5 py-2 bg-[#EAF4EF] border border-[#BCDCC9] rounded flex items-baseline justify-between gap-2">
                       <span className="text-[#17573B] font-semibold">
-                        {t('No bolso (lucro + MO)', 'En el bolsillo (ganancia + MO)')}
+                        {t('Lucro = no bolso (MO + sobra)', 'Ganancia = bolsillo (MO + resta)')}
                       </span>
                       <span
                         className={`font-mono text-sm font-semibold tabular-nums ${
-                          f.hasSalePrice && f.totalGainWithLabor < 0
+                          f.hasSalePrice && f.profitAfterDirect < 0
                             ? 'text-[#A83232]'
                             : 'text-[#17573B]'
                         }`}
                       >
-                        {f.hasSalePrice ? formatBRL(f.totalGainWithLabor) : formatBRL(f.laborCost)}
+                        {f.hasSalePrice ? formatBRL(f.profitAfterDirect) : formatBRL(f.laborCost)}
                       </span>
                     </div>
                   </div>
@@ -386,10 +385,10 @@ export function RecipesList({
                   {t('Total venda', 'Total venta')}
                 </th>
                 <th className="py-3 px-3 text-right whitespace-nowrap">
-                  {t('Lucro (faixa)', 'Ganancia (rango)')}
+                  {t('Sobra após MO', 'Resta tras MO')}
                 </th>
                 <th className="py-3 px-3 text-right whitespace-nowrap">
-                  {t('No bolso', 'En el bolsillo')}
+                  {t('Lucro (no bolso)', 'Ganancia (bolsillo)')}
                 </th>
                 <th className="py-3 px-4 text-right">{t('Ações', 'Acciones')}</th>
               </tr>
@@ -514,16 +513,16 @@ export function RecipesList({
                       <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap bg-[#EAF4EF]/65">
                         <div
                           className={`font-semibold ${
-                            f.hasSalePrice && f.totalGainWithLabor < 0
+                            f.hasSalePrice && f.profitAfterDirect < 0
                               ? 'text-[#A83232]'
                               : 'text-[#17573B]'
                           }`}
                         >
-                          {f.hasSalePrice ? formatBRL(f.totalGainWithLabor) : formatBRL(f.laborCost)}
+                          {f.hasSalePrice ? formatBRL(f.profitAfterDirect) : formatBRL(f.laborCost)}
                         </div>
                         <div className="text-[11px] font-sans text-[#2D6A4F]">
                           {f.hasSalePrice
-                            ? t('Lucro + MO', 'Ganancia + MO')
+                            ? t('MO + sobra', 'MO + resta')
                             : t('Só MO', 'Solo MO')}
                         </div>
                       </td>

@@ -183,13 +183,13 @@ export function Dashboard({
 
         <div className="p-5 sm:p-6 border-t lg:border-t-0 border-[#E6E2DB]">
           <div className="text-xs font-medium text-[#6B645C]">
-            {t('Margem líquida média', 'Margen neto promedio')}
+            {t('Margem média de lucro', 'Margen promedio de ganancia')}
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-[#1E6F4C] tabular-nums">
             {formatPercent(stats.avgNetMargin)}
           </div>
           <div className="mt-1 text-xs text-[#8C847B]">
-            {t('Sobre preço de varejo atual', 'Sobre precio minorista actual')}
+            {t('Lucro sobre varejo (sem MO no custo)', 'Ganancia sobre minorista (sin MO en costo)')}
           </div>
         </div>
       </section>
@@ -266,10 +266,7 @@ export function Dashboard({
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {filteredRecipes.map((recipe) => {
             const b = breakdownMap.get(recipe.id)!;
-            const suggested70 =
-              b.suggestedTiers.find((tier) => tier.marginPercent === 70) ||
-              b.suggestedTiers[1] ||
-              b.suggestedTiers[0];
+            const chosenPctLabel = formatQty(b.chosenProfitPercent);
             const retailBatch = computeRecipeBatchFinancials(recipe, b, 'varejo');
             const wholesaleBatch = computeRecipeBatchFinancials(recipe, b, 'atacado');
             const channels = [
@@ -360,17 +357,20 @@ export function Dashboard({
                   <div className="mt-4 pt-4 border-t border-[#E6E2DB] space-y-2.5 text-sm">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-[#6B645C]">
-                        {t('Custo por', 'Costo por')} {recipe.yieldUnit}
+                        {t('Custo direto/', 'Costo directo/')}{recipe.yieldUnit}{' '}
+                        <span className="text-[11px] text-[#8C847B]">{t('(sem MO)', '(sin MO)')}</span>
                       </span>
                       <span className="font-mono font-semibold text-[#1F1B18] tabular-nums">
-                        {formatBRL(b.unitCost)}
+                        {formatBRL(b.directUnitCost)}
                       </span>
                     </div>
 
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[#6B645C]">{t('Sugerido (70%)', 'Sugerido (70%)')}</span>
+                      <span className="text-[#6B645C]">
+                        {t('Sugerido', 'Sugerido')} ({chosenPctLabel}% {t('s/ direto', 's/ directo')})
+                      </span>
                       <span className="font-mono font-medium text-[#5C2A35] tabular-nums">
-                        {formatBRL(suggested70.perUnit)}
+                        {formatBRL(b.suggestedPrice)}
                       </span>
                     </div>
 
@@ -451,7 +451,7 @@ export function Dashboard({
 
                                   <div className="pt-1.5 border-t border-dashed border-[#E6E2DB]">
                                     <div className="text-[10px] text-[#8C847B]">
-                                      {t('Lucro (faixa)', 'Ganancia (rango)')}
+                                      {t('Sobra após MO (faixa)', 'Resta tras MO (rango)')}
                                     </div>
                                     {ch.hasSalePrice ? (
                                       <div
@@ -476,16 +476,16 @@ export function Dashboard({
 
                                 <div className="px-2.5 py-2 border-t border-[#BCDCC9] bg-[#EAF4EF]">
                                   <div className="text-[10px] font-medium text-[#17573B]">
-                                    {t('No bolso', 'En el bolsillo')}
+                                    {t('Lucro (no bolso)', 'Ganancia (bolsillo)')}
                                   </div>
                                   <div
                                     className={`font-mono text-xs font-semibold tabular-nums ${
-                                      ch.hasSalePrice && ch.totalGainWithLabor < 0
+                                      ch.hasSalePrice && ch.profitAfterDirect < 0
                                         ? 'text-[#A83232]'
                                         : 'text-[#17573B]'
                                     }`}
                                   >
-                                    {ch.hasSalePrice ? formatBRL(ch.totalGainWithLabor) : '—'}
+                                    {ch.hasSalePrice ? formatBRL(ch.profitAfterDirect) : '—'}
                                   </div>
                                 </div>
                               </div>

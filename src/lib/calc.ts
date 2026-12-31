@@ -157,28 +157,50 @@ export function getRecipesUsingSubrecipe(subrecipeId: string, recipes: Recipe[])
   return recipes.filter((r) => r.subrecipes.some((s) => s.recipeId === subrecipeId));
 }
 
+export const PANORAMA_PROFIT_PERCENTS: readonly number[] = [50, 70, 100, 150, 200];
+
+export const DEFAULT_RECIPE_PROFIT_PERCENT = 70;
+
+export function getRecipeProfitPercent(recipe: Pick<Recipe, 'profitPercent'>): number {
+  const raw = recipe.profitPercent;
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+    return raw;
+  }
+  return DEFAULT_RECIPE_PROFIT_PERCENT;
+}
+
 function buildPriceComparison(
   price: number,
-  unitCost: number,
+  directUnitCost: number,
+  laborUnitCost: number,
   deliveryCostPerUnit: number,
   paymentFeePercent: number,
+  suggestedPrice: number,
   suggested70: number
 ): PriceComparison | null {
   if (!price || price <= 0) return null;
   const paymentFeeAmount = price * (Math.max(0, paymentFeePercent) / 100);
-  const grossProfit = price - unitCost;
-  const netProfit = price - unitCost - deliveryCostPerUnit - paymentFeeAmount;
-  const markupOnCostPercent = unitCost > 0 ? ((price - unitCost) / unitCost) * 100 : 0;
-  const netMarginOnPricePercent = price > 0 ? (netProfit / price) * 100 : 0;
+  const grossProfit = price - directUnitCost;
+  const profitAfterDirect = price - directUnitCost - deliveryCostPerUnit - paymentFeeAmount;
+  const leftoverAfterLabor = profitAfterDirect - laborUnitCost;
+  const markupOnCostPercent =
+    directUnitCost > 0 ? ((price - directUnitCost) / directUnitCost) * 100 : 0;
+  const netMarginOnPricePercent = price > 0 ? (profitAfterDirect / price) * 100 : 0;
+  const diffVsSuggested = price - suggestedPrice;
   const diffVsSuggested70 = price - suggested70;
 
   return {
     price,
     grossProfit,
-    netProfit,
+    netProfit: profitAfterDirect,
+    profitAfterDirect,
+    noBolso: profitAfterDirect,
+    laborCostUnit: laborUnitCost,
+    leftoverAfterLabor,
     paymentFeeAmount,
     markupOnCostPercent,
     netMarginOnPricePercent,
+    diffVsSuggested,
     diffVsSuggested70,
   };
 }
@@ -268,7 +290,7 @@ export function calculateRecipeBreakdown(
     if (subBreakdown.hasCycle) hasCycle = true;
     if (subBreakdown.hasIncompatibleUnit) hasIncompatibleUnit = true;
 
-    const costPerUnit = subBreakdown.unitCost;
+    const costPerUnit = subBreakdown.directUnitCost;
     return {
       recipeId: sub.id,
       name: sub.name,
@@ -324,48 +346,76 @@ export function calculateRecipeBreakdown(
   const operationalRatePerHour = getOperationalRate(recipe, settings);
   const operationalCost = operationalRatePerHour * prepHours;
 
+  // Mão de obra estimada — NÃO entra no custo direto! Sai do lucro.
   const laborRatePerHour = getRecipeLaborRate(recipe, settings);
   const laborCost = laborRatePerHour * prepHours;
 
-  const totalBatchCost = ingredientsWithWasteCost + packagingCost + operationalCost + laborCost;
+  // CUSTO DIRETO = ingredientes (+ subreceitas diretas + perda) + embalagens + operacional
+  const directBatchCost = ingredientsWithWasteCost + packagingCost + operationalCost;
   const yieldQty = Math.max(0.01, recipe.yieldQty || 1);
-  const unitCost = totalBatchCost / yieldQty;
+  const directUnitCost = directBatchCost / yieldQty;
+  const laborUnitCost = laborCost / yieldQty;
+  const totalWithLaborBatchCost = directBatchCost + laborCost;
+  const unitWithLaborCost = totalWithLaborBatchCost / yieldQty;
+
   const deliveryCost = Math.max(0, recipe.deliveryCostPerUnit || 0);
   const paymentFeeRate = Math.min(99, Math.max(0, recipe.paymentFeePercent || 0)) / 100;
-  const unitCostWithDelivery = unitCost + deliveryCost;
+  const unitCostWithDelivery = directUnitCost + deliveryCost;
 
-  const margins = settings.defaultMargins || [50, 70, 100];
-  const suggestedTiers: SuggestedTier[] = margins.map((marginPercent) => {
-    const perUnit = unitCost * (1 + marginPercent / 100);
-    // If delivery or payment fee exist, compute price needed to preserve the net markup over cost
+  const chosenProfitPercent = getRecipeProfitPercent(recipe);
+  const tierSet = new Set<number>(PANORAMA_PROFIT_PERCENTS);
+  tierSet.add(chosenProfitPercent);
+  const sortedPercents = Array.from(tierSet).sort((a, b) => a - b);
+
+  const buildTier = (marginPercent: number): SuggestedTier => {
+    const perUnit = directUnitCost * (1 + marginPercent / 100);
+    // Se entrega ou taxa existirem, calcula preço para manter o lucro sobre custo direto após ambos
     const perUnitWithFees =
       paymentFeeRate < 1 ? (perUnit + deliveryCost) / (1 - paymentFeeRate) : perUnit + deliveryCost;
+    const profitPerUnit = perUnit - directUnitCost;
+    const profitBatch = profitPerUnit * yieldQty;
+    const leftoverPerUnit = profitPerUnit - laborUnitCost;
+    const leftoverBatch = profitBatch - laborCost;
 
     return {
       marginPercent,
+      isChosen: Math.abs(marginPercent - chosenProfitPercent) < 0.0001,
       perUnit,
       perUnitWithFees,
       perBox6: perUnit * 6,
       perDozen: perUnit * 12,
+      profitPerUnit,
+      profitBatch,
+      laborUnit: laborUnitCost,
+      leftoverPerUnit,
+      leftoverBatch,
     };
-  });
+  };
 
-  const tier70 = suggestedTiers.find((t) => t.marginPercent === 70) || suggestedTiers[1] || suggestedTiers[0];
-  const suggested70 = tier70 ? tier70.perUnit : unitCost * 1.7;
+  const suggestedTiers: SuggestedTier[] = sortedPercents.map(buildTier);
+  const chosenTier =
+    suggestedTiers.find((t) => t.isChosen) || buildTier(chosenProfitPercent);
+  const tier70 =
+    suggestedTiers.find((t) => Math.abs(t.marginPercent - 70) < 0.0001) || chosenTier;
+  const suggested70 = tier70.perUnit;
 
   const retail = buildPriceComparison(
     recipe.currentRetailPrice,
-    unitCost,
+    directUnitCost,
+    laborUnitCost,
     deliveryCost,
     recipe.paymentFeePercent || 0,
+    chosenTier.perUnit,
     suggested70
   );
 
   const wholesale = buildPriceComparison(
     recipe.currentWholesalePrice,
-    unitCost,
+    directUnitCost,
+    laborUnitCost,
     deliveryCost,
     recipe.paymentFeePercent || 0,
+    chosenTier.perUnit,
     suggested70
   );
 
@@ -379,11 +429,23 @@ export function calculateRecipeBreakdown(
     operationalCost,
     laborRatePerHour,
     laborCost,
-    totalBatchCost,
-    unitCost,
+    laborUnitCost,
+    directBatchCost,
+    directUnitCost,
+    totalWithLaborBatchCost,
+    unitWithLaborCost,
+    totalBatchCost: directBatchCost,
+    unitCost: directUnitCost,
     unitCostWithDelivery,
-    box6Cost: unitCost * 6,
-    dozenCost: unitCost * 12,
+    box6Cost: directUnitCost * 6,
+    dozenCost: directUnitCost * 12,
+    chosenProfitPercent,
+    suggestedPrice: chosenTier.perUnit,
+    suggestedPriceWithFees: chosenTier.perUnitWithFees,
+    suggestedProfitUnit: chosenTier.profitPerUnit,
+    suggestedProfitBatch: chosenTier.profitBatch,
+    suggestedLeftoverUnit: chosenTier.leftoverPerUnit,
+    suggestedLeftoverBatch: chosenTier.leftoverBatch,
     ingredientLines,
     subrecipeLines,
     packagingLines,

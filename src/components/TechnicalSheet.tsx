@@ -4,7 +4,6 @@ import {
   calculateRecipeBreakdown,
   formatBRL,
   formatDateBR,
-  formatPercent,
   formatQty,
 } from '../lib/calc';
 import {
@@ -133,9 +132,11 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[#8C847B]">{t('Custo unitário', 'Costo unitario')}</div>
+                <div className="text-xs text-[#8C847B]">
+                  {t('Custo direto/un', 'Costo directo/un')}
+                </div>
                 <div className="font-mono font-semibold text-[#5C2A35] tabular-nums">
-                  {formatBRL(b.unitCost)}
+                  {formatBRL(b.directUnitCost)}
                 </div>
               </div>
             </div>
@@ -288,24 +289,27 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
                 </span>
                 <span className="font-mono tabular-nums">{formatBRL(b.operationalCost)}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#6B645C]">
-                  {t('Mão de obra', 'Mano de obra')} ({formatBRL(b.laborRatePerHour)}/h)
-                </span>
-                <span className="font-mono tabular-nums">{formatBRL(b.laborCost)}</span>
-              </div>
               <div className="flex justify-between pt-2 border-t border-[#E6E2DB] font-semibold text-[#1F1B18]">
-                <span>{t('Custo total do lote', 'Costo total del lote')}</span>
-                <span className="font-mono tabular-nums">{formatBRL(b.totalBatchCost)}</span>
+                <span>{t('Custo direto do lote (sem MO)', 'Costo directo del lote (sin MO)')}</span>
+                <span className="font-mono tabular-nums">{formatBRL(b.directBatchCost)}</span>
               </div>
               <div className="flex justify-between font-semibold text-[#5C2A35]">
                 <span>
-                  {t('Custo por', 'Costo por')} {recipe.yieldUnit}
+                  {t('Custo direto por', 'Costo directo por')} {recipe.yieldUnit}
                 </span>
-                <span className="font-mono tabular-nums">{formatBRL(b.unitCost)}</span>
+                <span className="font-mono tabular-nums">{formatBRL(b.directUnitCost)}</span>
+              </div>
+              <div className="pt-2 border-t border-dashed border-[#E6E2DB] flex items-baseline justify-between gap-4 text-xs text-[#6B645C]">
+                <span>
+                  {t('Sua mão de obra (estimada · sai do lucro)', 'Tu mano de obra (estimada · sale de la ganancia)')} (
+                  {formatBRL(b.laborRatePerHour)}/h)
+                </span>
+                <span className="font-mono tabular-nums text-right whitespace-nowrap shrink-0">
+                  {formatBRL(b.laborCost)} ({formatBRL(b.laborUnitCost)}/{recipe.yieldUnit})
+                </span>
               </div>
               {(recipe.deliveryCostPerUnit > 0 || recipe.paymentFeePercent > 0) && (
-                <div className="pt-2 text-xs text-[#6B645C]">
+                <div className="pt-1 text-xs text-[#6B645C]">
                   {t('Adicionais por venda: entrega', 'Adicionales por venta: entrega')}{' '}
                   {formatBRL(recipe.deliveryCostPerUnit)}/un ·{' '}
                   {t('taxa de pagamento', 'comisión de pago')}{' '}
@@ -316,30 +320,52 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
           </div>
 
           <div className="space-y-3">
-            <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
-              {t('Preços sugeridos e atuais', 'Precios sugeridos y actuales')}
-            </h2>
+            <div>
+              <h2 className="font-display text-xl font-semibold text-[#1F1B18]">
+                {t('Panorama por percentual', 'Panorama por porcentaje')}
+              </h2>
+              <p className="text-xs text-[#6B645C]">
+                {t(
+                  `Aplicado sobre o custo direto (${formatBRL(b.directUnitCost)}/${recipe.yieldUnit}). Percentual escolhido nesta receita: ${formatQty(b.chosenProfitPercent)}%.`,
+                  `Aplicado sobre el costo directo (${formatBRL(b.directUnitCost)}/${recipe.yieldUnit}). Porcentaje elegido en esta receta: ${formatQty(b.chosenProfitPercent)}%.`
+                )}
+              </p>
+            </div>
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="border-b border-[#E6E2DB] text-xs font-medium text-[#6B645C]">
-                  <th className="py-1.5 text-left">{t('Margem', 'Margen')}</th>
-                  <th className="py-1.5 text-right">{t('Unidade', 'Unidad')}</th>
-                  <th className="py-1.5 text-right">{t('Caixa 6', 'Caja 6')}</th>
-                  <th className="py-1.5 text-right">{t('Dúzia', 'Docena')}</th>
+                  <th className="py-1.5 text-left">{t('% s/ direto', '% s/ directo')}</th>
+                  <th className="py-1.5 text-right">{t('Preço/un', 'Precio/un')}</th>
+                  <th className="py-1.5 text-right">{t('Lucro/un', 'Ganancia/un')}</th>
+                  <th className="py-1.5 text-right">{t('Sobra/un', 'Resta/un')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E6E2DB] font-mono tabular-nums">
                 {b.suggestedTiers.map((tier) => (
-                  <tr key={tier.marginPercent}>
-                    <td className="py-2 font-sans text-[#1F1B18]">+{tier.marginPercent}%</td>
+                  <tr
+                    key={tier.marginPercent}
+                    className={tier.isChosen ? 'bg-[#F6EEF0] font-semibold' : ''}
+                  >
+                    <td className="py-2 px-1 font-sans text-[#1F1B18]">
+                      +{formatQty(tier.marginPercent)}%
+                      {tier.isChosen && (
+                        <span className="ml-1.5 text-[10px] font-semibold uppercase text-[#5C2A35]">
+                          {t('escolhido', 'elegido')}
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2 text-right font-semibold text-[#5C2A35]">
                       {formatBRL(tier.perUnit)}
                     </td>
-                    <td className="py-2 text-right text-[#6B645C]">
-                      {formatBRL(tier.perBox6)}
+                    <td className="py-2 text-right text-[#17573B]">
+                      {formatBRL(tier.profitPerUnit)}
                     </td>
-                    <td className="py-2 text-right text-[#6B645C]">
-                      {formatBRL(tier.perDozen)}
+                    <td
+                      className={`py-2 px-1 text-right ${
+                        tier.leftoverPerUnit >= 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
+                      }`}
+                    >
+                      {formatBRL(tier.leftoverPerUnit)}
                     </td>
                   </tr>
                 ))}
@@ -347,26 +373,46 @@ export function TechnicalSheet({ recipe, data, onBack, onEdit, onProduce }: Tech
             </table>
 
             {(b.retail || b.wholesale) && (
-              <div className="pt-3 border-t border-[#E6E2DB] space-y-1.5 text-sm">
+              <div className="pt-3 border-t border-[#E6E2DB] space-y-2 text-xs">
                 {b.retail && (
-                  <div className="flex justify-between">
-                    <span className="text-[#6B645C]">
-                      {t('Varejo atual', 'Minorista actual')}
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <span className="font-medium text-[#1F1B18]">
+                      {t('Varejo atual', 'Minorista actual')} ({formatBRL(b.retail.price)})
                     </span>
-                    <span className="font-mono tabular-nums text-[#1F1B18]">
-                      {formatBRL(b.retail.price)} ({formatPercent(b.retail.netMarginOnPricePercent)}{' '}
-                      {t('líq.', 'neto')})
+                    <span className="font-mono tabular-nums text-[#6B645C]">
+                      {t('Lucro', 'Ganancia')}{' '}
+                      <strong className="text-[#17573B]">
+                        {formatBRL(b.retail.profitAfterDirect)}
+                      </strong>{' '}
+                      · {t('Sobra', 'Resta')}{' '}
+                      <strong
+                        className={
+                          b.retail.leftoverAfterLabor >= 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
+                        }
+                      >
+                        {formatBRL(b.retail.leftoverAfterLabor)}
+                      </strong>
                     </span>
                   </div>
                 )}
                 {b.wholesale && (
-                  <div className="flex justify-between">
-                    <span className="text-[#6B645C]">
-                      {t('Atacado atual', 'Mayorista actual')}
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <span className="font-medium text-[#1F1B18]">
+                      {t('Atacado atual', 'Mayorista actual')} ({formatBRL(b.wholesale.price)})
                     </span>
-                    <span className="font-mono tabular-nums text-[#1F1B18]">
-                      {formatBRL(b.wholesale.price)} (
-                      {formatPercent(b.wholesale.netMarginOnPricePercent)} {t('líq.', 'neto')})
+                    <span className="font-mono tabular-nums text-[#6B645C]">
+                      {t('Lucro', 'Ganancia')}{' '}
+                      <strong className="text-[#17573B]">
+                        {formatBRL(b.wholesale.profitAfterDirect)}
+                      </strong>{' '}
+                      · {t('Sobra', 'Resta')}{' '}
+                      <strong
+                        className={
+                          b.wholesale.leftoverAfterLabor >= 0 ? 'text-[#1E6F4C]' : 'text-[#A83232]'
+                        }
+                      >
+                        {formatBRL(b.wholesale.leftoverAfterLabor)}
+                      </strong>
                     </span>
                   </div>
                 )}

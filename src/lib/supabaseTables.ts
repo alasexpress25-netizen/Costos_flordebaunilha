@@ -189,7 +189,10 @@ function mapRecipeToRow(recipe: Recipe, effectiveLaborRate: number) {
     mao_de_obra: Number(
       (effectiveLaborRate * (Math.max(0, recipe.prepTimeMinutes || 0) / 60)).toFixed(2)
     ),
-    margem: 70,
+    margem:
+      typeof recipe.profitPercent === 'number' && Number.isFinite(recipe.profitPercent)
+        ? Math.max(0, recipe.profitPercent)
+        : 70,
     preco_atual: Number.isFinite(recipe.currentRetailPrice) ? recipe.currentRetailPrice : 0,
     preco_atacado: Number.isFinite(recipe.currentWholesalePrice) ? recipe.currentWholesalePrice : 0,
     perda_percent: Number.isFinite(recipe.wastePercent) ? recipe.wastePercent : 0,
@@ -718,6 +721,7 @@ export async function loadNormalizedData(
         wastePercent: toNum(row.perda_percent, 0),
         deliveryCostPerUnit: toNum(row.entrega_por_unidade, 0),
         paymentFeePercent: toNum(row.taxa_pagamento_percent, 0),
+        profitPercent: row.margem != null ? Math.max(0, toNum(row.margem, 70)) : 70,
         currentRetailPrice: toNum(row.preco_atual, 0),
         currentWholesalePrice: toNum(row.preco_atacado, 0),
         photoUrl: String(row.foto_url ?? ''),

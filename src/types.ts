@@ -65,6 +65,7 @@ export interface Recipe {
   wastePercent: number; // % sobre ingredientes (e subreceitas de massa/recheio)
   deliveryCostPerUnit: number; // R$ por unidade
   paymentFeePercent: number; // % sobre o preço de venda
+  profitPercent?: number; // % de lucro sobre o custo direto (editável por receita; salvo em receitas.margem)
   currentRetailPrice: number; // Varejo por unidade (0 = não informado)
   currentWholesalePrice: number; // Atacado por unidade (0 = não informado)
   photoUrl: string; // compressed data URL or bundled asset path
@@ -122,20 +123,31 @@ export type SyncStatus =
 
 export interface PriceComparison {
   price: number;
-  grossProfit: number; // price - unitCost (before payment fee & delivery)
-  netProfit: number; // price - paymentFee - delivery - unitCost
+  grossProfit: number; // price - directUnitCost (antes de entrega e taxa)
+  netProfit: number; // lucro = price - directUnitCost - delivery - paymentFee (= noBolso)
+  profitAfterDirect: number; // mesmo que netProfit: lucro real sobre o custo direto
+  noBolso: number; // lucro inteiro (mão de obra + sobra)
+  laborCostUnit: number; // mão de obra estimada (realista) por unidade
+  leftoverAfterLabor: number; // sobra depois da mão de obra = profitAfterDirect - laborCostUnit
   paymentFeeAmount: number;
-  markupOnCostPercent: number; // (price - unitCost) / unitCost * 100
-  netMarginOnPricePercent: number; // netProfit / price * 100
-  diffVsSuggested70: number;
+  markupOnCostPercent: number; // (price - directUnitCost) / directUnitCost * 100
+  netMarginOnPricePercent: number; // profitAfterDirect / price * 100
+  diffVsSuggested: number; // price - suggestedPrice (no % da receita)
+  diffVsSuggested70: number; // alias legado para compatibilidade
 }
 
 export interface SuggestedTier {
-  marginPercent: number; // markup over cost (50, 70, 100)
-  perUnit: number;
-  perUnitWithFees: number; // suggested price adjusted so after fee+delivery you keep the markup
+  marginPercent: number; // % sobre o custo direto (ex.: 50, 70, 100, 150, 200)
+  isChosen: boolean; // true quando coincide com o percentual escolhido na receita
+  perUnit: number; // directUnitCost * (1 + marginPercent / 100)
+  perUnitWithFees: number; // ajustado para preservar o lucro líquido sobre o custo direto após entrega e taxa
   perBox6: number;
   perDozen: number;
+  profitPerUnit: number; // perUnit - directUnitCost
+  profitBatch: number; // profitPerUnit * yieldQty
+  laborUnit: number; // mão de obra estimada (realista) por unidade
+  leftoverPerUnit: number; // profitPerUnit - laborUnit
+  leftoverBatch: number; // profitBatch - laborCost
 }
 
 export interface IngredientLineCost {
@@ -169,16 +181,28 @@ export interface RecipeCostBreakdown {
   operationalRatePerHour: number;
   operationalCost: number;
   laborRatePerHour: number;
-  laborCost: number;
-  totalBatchCost: number;
-  unitCost: number; // without delivery & payment fee
-  unitCostWithDelivery: number;
+  laborCost: number; // estimada realista do lote (NÃO entra no custo direto)
+  laborUnitCost: number; // estimada realista por unidade
+  directBatchCost: number; // ingredientes + subreceitas + perda + embalagens + operacional (SEM MO)
+  directUnitCost: number; // directBatchCost / yieldQty (SEM MO)
+  totalWithLaborBatchCost: number; // referência: directBatchCost + laborCost
+  unitWithLaborCost: number; // referência: totalWithLaborBatchCost / yieldQty
+  totalBatchCost: number; // igual a directBatchCost (custo direto, sem mão de obra)
+  unitCost: number; // igual a directUnitCost (custo direto por unidade, sem mão de obra)
+  unitCostWithDelivery: number; // directUnitCost + deliveryCost
   box6Cost: number;
   dozenCost: number;
+  chosenProfitPercent: number; // % de lucro sobre custo direto salvo na receita
+  suggestedPrice: number; // directUnitCost * (1 + chosenProfitPercent / 100)
+  suggestedPriceWithFees: number; // ajustado para entrega + taxa
+  suggestedProfitUnit: number; // suggestedPrice - directUnitCost
+  suggestedProfitBatch: number; // suggestedProfitUnit * yieldQty
+  suggestedLeftoverUnit: number; // suggestedProfitUnit - laborUnitCost
+  suggestedLeftoverBatch: number; // suggestedProfitBatch - laborCost
   ingredientLines: IngredientLineCost[];
   subrecipeLines: SubrecipeLineCost[];
   packagingLines: IngredientLineCost[];
-  suggestedTiers: SuggestedTier[];
+  suggestedTiers: SuggestedTier[]; // panorama de percentuais (50, 70, 100, 150, 200 + custom da receita)
   retail: PriceComparison | null;
   wholesale: PriceComparison | null;
   hasCycle: boolean;

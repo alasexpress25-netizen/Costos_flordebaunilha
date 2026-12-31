@@ -165,13 +165,17 @@ test('Donuts production time: 30 min fixed + 2.5 min/unit + 120 min rest (exclud
   assert.equal(t96.restMinutes, 120);
 
   // Verify rest time is NOT billed as labor or operational cost
+  // And direct cost strictly EXCLUDES labor!
   const plan12 = calculateProductionPlan(donutsBase48, 12, sampleIngredients, [donutsBase48], baseSettings, {});
   assert.equal(plan12.costs.laborRatePerHour, 40);
   assert.equal(plan12.costs.laborCost, 40); // 60 min (1h) * R$ 40/h — NOT 180 min!
   assert.equal(plan12.costs.operationalCost, 8); // 60 min (1h) * R$ 8/h
-  // Ingredients (20 * 0.25 = 5) + Packaging (20 * 0.25 = 5) + Op (8) + Labor (40) = 58
-  assert.equal(plan12.costs.totalCost, 58);
-  assert.equal(Number(plan12.costs.unitCost.toFixed(4)), Number((58 / 12).toFixed(4)));
+  // Direct cost = Ingredients (20 * 0.25 = 5) + Packaging (20 * 0.25 = 5) + Op (8) = 18 (NO labor!)
+  assert.equal(plan12.costs.directCost, 18);
+  assert.equal(plan12.costs.totalCost, 18);
+  assert.equal(Number(plan12.costs.unitCost.toFixed(4)), Number((18 / 12).toFixed(4)));
+  // Reference total with labor = 18 + 40 = 58
+  assert.equal(plan12.costs.totalWithLaborCost, 58);
 });
 
 test('Stock shortage comparison converts units (kg/g, L/ml) and flags shortages accurately', () => {
@@ -338,16 +342,23 @@ test('Financial summary separates cost without labor, labor, total cost, total s
   assert.equal(plan48Wholesale.financials.netProfit, 224);
   assert.equal(plan48Wholesale.financials.totalGainWithLabor, 324); // 224 + 100
 
-  // Suggested 70% fallback when no retail/wholesale price is set
+  // Suggested per-recipe % fallback when no retail/wholesale price is set
   const noPriceRecipe: Recipe = {
     ...donutsBase48,
+    profitPercent: 100,
     currentRetailPrice: 0,
     currentWholesalePrice: 0,
   };
   const planFallback = calculateProductionPlan(noPriceRecipe, 48, sampleIngredients, [noPriceRecipe], baseSettings, balances);
   assert.equal(planFallback.financials.channel, 'sugerido70');
+  assert.equal(planFallback.financials.channelLabel, 'Sug. 100%');
   assert.equal(planFallback.financials.hasSalePrice, true);
-  assert.ok(planFallback.financials.totalSale > planFallback.financials.totalCostWithLabor);
+  // directCost = 60, profitPercent = 100% -> sale = 120, lucro (no bolso) = 60, MO = 100, sobra = -40
+  assert.equal(planFallback.financials.directCostWithoutLabor, 60);
+  assert.equal(planFallback.financials.totalSale, 120);
+  assert.equal(planFallback.financials.profitAfterDirect, 60);
+  assert.equal(planFallback.financials.leftoverAfterLabor, -40);
+  assert.equal(planFallback.financials.scenarios.pessimisticUncovered, true);
 });
 
 test('Financial summary handles delivery, payment fees, and negative net profit while still positive take-home', () => {
@@ -400,16 +411,17 @@ test('Production log note formats and parses cost, sale, net profit (including n
   assert.equal(legacyParsed.sale, null);
 });
 
-test('Recipe batch financials match existing RecipeCostBreakdown totals', () => {
+test('Recipe batch financials match existing RecipeCostBreakdown direct-cost-first totals', () => {
   const breakdown = calculateRecipeBreakdown(donutsBase48, sampleIngredients, [donutsBase48], baseSettings);
   const f = computeRecipeBatchFinancials(donutsBase48, breakdown);
 
-  assert.equal(f.totalCostWithLabor, Number(breakdown.totalBatchCost.toFixed(4)));
+  assert.equal(f.directCostWithoutLabor, Number(breakdown.directBatchCost.toFixed(4)));
   assert.equal(f.laborCost, Number(breakdown.laborCost.toFixed(4)));
-  assert.equal(f.directCostWithoutLabor, Number((breakdown.totalBatchCost - breakdown.laborCost).toFixed(4)));
+  assert.equal(f.totalCostWithLabor, Number(breakdown.totalWithLaborBatchCost.toFixed(4)));
   assert.equal(f.totalSale, 480);
-  assert.equal(f.netProfit, Number((480 - breakdown.totalBatchCost).toFixed(4)));
-  assert.equal(f.totalGainWithLabor, Number((480 - (breakdown.totalBatchCost - breakdown.laborCost)).toFixed(4)));
+  assert.equal(f.profitAfterDirect, Number((480 - breakdown.directBatchCost).toFixed(4)));
+  assert.equal(f.leftoverAfterLabor, Number((480 - breakdown.directBatchCost - breakdown.laborCost).toFixed(4)));
+  assert.equal(f.totalGainWithLabor, f.profitAfterDirect);
 });
 
 test('Three labor scenarios (otimista -20%, realista base, pessimista +30%) produce profit range and constant noBolso', () => {
@@ -493,5 +505,179 @@ test('Warning triggers when sale covers realista MO but NOT pessimista MO, with 
   assert.ok(Math.abs(breakEvenCheck.financials.scenarios.pessimista.netProfit) < 0.05);
 });
 
+test('Mandatory verification example: direct R$ 12,00, 100% profit -> suggested R$ 24,00, profit R$ 12,00, MO R$ 5,00 -> sobra R$ 7,00', () => {
+  const exampleIng: Ingredient = {
+    id: 'ing-12',
+    name: 'Insumos diretos',
+    category: 'ingrediente',
+    packageQty: 1,
+    packageUnit: 'un',
+    packagePrice: 12.0,
+    supplier: 'Fornecedor',
+    lastPurchaseDate: '2026-12-30',
+    priceHistory: [],
+  };
 
+  const exampleRecipe: Recipe = {
+    id: 'ex-conferencia',
+    name: 'Torta Conferência',
+    category: 'Bolos e Tortas',
+    isSubrecipe: false,
+    yieldQty: 1,
+    yieldUnit: 'un',
+    prepTimeMinutes: 60,
+    operationalLevel: 'manual',
+    manualOperationalRate: 0, // direct cost strictly R$ 12,00
+    laborLevel: 'manual',
+    manualLaborRate: 5, // MO estimada R$ 5,00
+    wastePercent: 0,
+    deliveryCostPerUnit: 0,
+    paymentFeePercent: 0,
+    profitPercent: 100, // 100% sobre custo direto
+    currentRetailPrice: 24,
+    currentWholesalePrice: 18,
+    photoUrl: '',
+    instructions: '',
+    notes: '',
+    ingredients: [{ ingredientId: 'ing-12', qty: 1, unit: 'un' }],
+    subrecipes: [],
+    packaging: [],
+    updatedAt: '2026-12-30T00:00:00.000Z',
+  };
 
+  const b = calculateRecipeBreakdown(exampleRecipe, [exampleIng], [exampleRecipe], baseSettings);
+  assert.equal(b.directUnitCost, 12);
+  assert.equal(b.directBatchCost, 12);
+  assert.equal(b.chosenProfitPercent, 100);
+  assert.equal(b.suggestedPrice, 24);
+  assert.equal(b.suggestedProfitUnit, 12);
+  assert.equal(b.laborUnitCost, 5);
+  assert.equal(b.suggestedLeftoverUnit, 7);
+
+  // Varejo (R$ 24,00): lucro R$ 12,00 (= no bolso), MO R$ 5,00, sobra R$ 7,00
+  assert.ok(b.retail);
+  assert.equal(b.retail.profitAfterDirect, 12);
+  assert.equal(b.retail.noBolso, 12);
+  assert.equal(b.retail.laborCostUnit, 5);
+  assert.equal(b.retail.leftoverAfterLabor, 7);
+
+  // Atacado (R$ 18,00): lucro R$ 6,00 (= no bolso), MO R$ 5,00, sobra R$ 1,00; pessimista MO = R$ 6,50 -> warning!
+  assert.ok(b.wholesale);
+  assert.equal(b.wholesale.profitAfterDirect, 6);
+  assert.equal(b.wholesale.noBolso, 6);
+  assert.equal(b.wholesale.leftoverAfterLabor, 1);
+
+  const wholesalePlan = calculateProductionPlan(
+    exampleRecipe,
+    1,
+    [exampleIng],
+    [exampleRecipe],
+    baseSettings,
+    {},
+    'atacado'
+  );
+  assert.equal(wholesalePlan.financials.profitAfterDirect, 6);
+  assert.equal(wholesalePlan.financials.leftoverAfterLabor, 1);
+  assert.equal(wholesalePlan.financials.scenarios.otimista.laborCost, 4);
+  assert.equal(wholesalePlan.financials.scenarios.otimista.leftover, 2);
+  assert.equal(wholesalePlan.financials.scenarios.realista.laborCost, 5);
+  assert.equal(wholesalePlan.financials.scenarios.realista.leftover, 1);
+  assert.equal(wholesalePlan.financials.scenarios.pessimista.laborCost, 6.5);
+  assert.equal(wholesalePlan.financials.scenarios.pessimista.leftover, -0.5);
+  assert.equal(wholesalePlan.financials.scenarios.pessimisticUncovered, true);
+  assert.equal(wholesalePlan.financials.scenarios.minUnitPriceForPessimistic, 18.5);
+
+  // Changing labor rate MUST NOT change direct cost, suggested price, or profit (lucro)!
+  const higherLaborRecipe: Recipe = { ...exampleRecipe, manualLaborRate: 10 };
+  const b2 = calculateRecipeBreakdown(higherLaborRecipe, [exampleIng], [higherLaborRecipe], baseSettings);
+  assert.equal(b2.directUnitCost, 12);
+  assert.equal(b2.suggestedPrice, 24);
+  assert.equal(b2.suggestedProfitUnit, 12);
+  assert.equal(b2.laborUnitCost, 10);
+  assert.equal(b2.suggestedLeftoverUnit, 2);
+
+  // Panorama includes [50, 70, 100, 150, 200] with 100% highlighted
+  assert.deepEqual(
+    b.suggestedTiers.map((t) => t.marginPercent),
+    [50, 70, 100, 150, 200]
+  );
+  const chosen = b.suggestedTiers.find((t) => t.isChosen)!;
+  assert.equal(chosen.marginPercent, 100);
+  assert.equal(chosen.perUnit, 24);
+  assert.equal(chosen.profitPerUnit, 12);
+  assert.equal(chosen.leftoverPerUnit, 7);
+
+  // Per-recipe percentage differs (e.g., donut with custom 150% vs torta with 100%)
+  const donut150: Recipe = { ...exampleRecipe, id: 'donut-150', name: 'Donut', profitPercent: 150 };
+  const bDonut = calculateRecipeBreakdown(donut150, [exampleIng], [donut150], baseSettings);
+  assert.equal(bDonut.chosenProfitPercent, 150);
+  assert.equal(bDonut.suggestedPrice, 30); // 12 + 150% = 30
+  assert.equal(bDonut.suggestedProfitUnit, 18); // 30 - 12 = 18
+  assert.equal(bDonut.suggestedLeftoverUnit, 13); // 18 - 5 = 13
+
+  // Custom non-preset % (e.g. 125%) is merged into panorama and highlighted
+  const custom125: Recipe = { ...exampleRecipe, id: 'custom-125', profitPercent: 125 };
+  const bCustom = calculateRecipeBreakdown(custom125, [exampleIng], [custom125], baseSettings);
+  assert.deepEqual(
+    bCustom.suggestedTiers.map((t) => t.marginPercent),
+    [50, 70, 100, 125, 150, 200]
+  );
+  assert.equal(bCustom.suggestedTiers.find((t) => t.isChosen)?.marginPercent, 125);
+});
+
+test('Subrecipe contributes only its direct cost (no labor leak) to parent recipe', () => {
+  const ing: Ingredient = {
+    id: 'farinha-sub',
+    name: 'Farinha',
+    category: 'ingrediente',
+    packageQty: 1,
+    packageUnit: 'kg',
+    packagePrice: 10,
+    supplier: '',
+    lastPurchaseDate: '2026-12-30',
+    priceHistory: [],
+  };
+  const sub: Recipe = {
+    id: 'sub-massa',
+    name: 'Massa',
+    category: 'Bases e Massas',
+    isSubrecipe: true,
+    yieldQty: 1,
+    yieldUnit: 'un',
+    prepTimeMinutes: 60,
+    operationalLevel: 'manual',
+    manualOperationalRate: 2, // direct cost = 10 + 2 = 12
+    laborLevel: 'manual',
+    manualLaborRate: 50, // labor R$ 50 must NOT leak into parent's direct cost!
+    wastePercent: 0,
+    deliveryCostPerUnit: 0,
+    paymentFeePercent: 0,
+    profitPercent: 100,
+    currentRetailPrice: 0,
+    currentWholesalePrice: 0,
+    photoUrl: '',
+    instructions: '',
+    notes: '',
+    ingredients: [{ ingredientId: 'farinha-sub', qty: 1, unit: 'kg' }],
+    subrecipes: [],
+    packaging: [],
+    updatedAt: '2026-12-30T00:00:00.000Z',
+  };
+  const parent: Recipe = {
+    ...sub,
+    id: 'parent-torta',
+    name: 'Torta Final',
+    isSubrecipe: false,
+    manualOperationalRate: 0,
+    manualLaborRate: 5,
+    ingredients: [],
+    subrecipes: [{ recipeId: 'sub-massa', qty: 1 }],
+  };
+
+  const b = calculateRecipeBreakdown(parent, [ing], [sub, parent], baseSettings);
+  assert.equal(b.subrecipesCost, 12); // direct cost only, NOT 62!
+  assert.equal(b.directUnitCost, 12);
+  assert.equal(b.suggestedPrice, 24);
+  assert.equal(b.laborUnitCost, 5);
+  assert.equal(b.suggestedLeftoverUnit, 7);
+});
